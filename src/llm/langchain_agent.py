@@ -60,9 +60,24 @@ def build_runtime_context() -> str:
     return f"Runtime context: current Malaysia date/time is {current_time}."
 
 
-def build_user_content(user_question: str, runtime_context: Optional[str] = None) -> str:
+def build_user_content(
+    user_question: str,
+    runtime_context: Optional[str] = None,
+    images: Optional[list[dict[str, Any]]] = None,
+) -> str | list[dict[str, Any]]:
+    """The user turn: a plain string, or text plus images when any were sent.
+
+    A message carrying an image often has no words at all -- the question is
+    implied by the screenshot -- so the text half is kept either way. The
+    runtime context line is always worth sending.
+    """
     context = runtime_context or build_runtime_context()
-    return f"{context}\n\nUser message: {user_question}"
+    text = f"{context}\n\nUser message: {user_question}"
+
+    if not images:
+        return text
+
+    return [{"type": "text", "text": text}, *images]
 
 
 def build_agent():
@@ -77,13 +92,14 @@ def run_agent(
     user_question: str,
     history: Optional[list[BaseMessage]] = None,
     runtime_context: Optional[str] = None,
+    images: Optional[list[dict[str, Any]]] = None,
 ) -> list[BaseMessage]:
     
     agent = build_agent()
     # avoids mutating the original messages list before the agent succeeds
     new_message_list = history.copy() if history is not None else [] 
 
-    user_content = build_user_content(user_question, runtime_context)
+    user_content = build_user_content(user_question, runtime_context, images)
 
     new_message_list.append(HumanMessage(content=user_content))
     
@@ -129,6 +145,7 @@ def stream_agent_events(
     user_question: str,
     history: Optional[list[BaseMessage]] = None,
     runtime_context: Optional[str] = None,
+    images: Optional[list[dict[str, Any]]] = None,
 ) -> Iterator[dict[str, Any]]:
     
     started_at = perf_counter()
@@ -151,7 +168,7 @@ def stream_agent_events(
     # avoids mutating the original messages list before the agent succeeds
     new_message_list = history.copy() if history is not None else [] 
 
-    user_content = build_user_content(user_question, runtime_context)
+    user_content = build_user_content(user_question, runtime_context, images)
 
     new_message_list.append(HumanMessage(content=user_content))
     latest_messages: list[BaseMessage] = []

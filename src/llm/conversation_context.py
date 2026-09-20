@@ -7,6 +7,7 @@ from src.db.conver_sqlite import (
     get_events_after,
     get_latest_summary,
 )
+from src.llm.image_digest import digest_context
 
 
 def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
@@ -70,7 +71,9 @@ def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
         flush_tool_group()
         # flush_older_tool_context()
 
-        if event.event_type == "user_message" and event.content:
+        # A message whose whole content was an image has no text, so testing
+        # the text alone would drop the turn and everything read off it.
+        if event.event_type == "user_message" and (event.content or event.attachments_json):
             history.append(HumanMessage(content=_format_user_message_for_context(event)))
 
         elif event.event_type == "assistant_message" and event.content:
@@ -247,10 +250,33 @@ def _format_tool_event_note(event: ConversationEvent) -> str:
 
 
 def _format_user_message_for_context(event: ConversationEvent) -> str:
-    if not event.runtime_context:
-        return event.content or ""
+    if event.runtime_context:
+        message = f"{event.runtime_context}\n\nUser message: {event.content or ''}"
+    else:
+        message = event.content or ""
 
-    return f"{event.runtime_context}\n\nUser message: {event.content or ''}"
+    # A past turn replays its images as the transcription taken when they were
+    # sent, never as the pixels. Re-sending a 1568px image costs about a
+    # thousand tokens on every subsequent turn; its digest costs a couple of
+    # hundred, and it was already paid for once.
+    attachments = _parse_attachments(event.attachments_json)
+    if not attachments:
+        return message
+
+    context = digest_context(attachments)
+    return f"{message}\n\n{context}" if context else message
+
+
+def _parse_attachments(attachments_json: str | None) -> list[dict]:
+    if not attachments_json:
+        return []
+
+    try:
+        parsed = json.loads(attachments_json)
+    except json.JSONDecodeError:
+        return []
+
+    return parsed if isinstance(parsed, list) else []
 
 
 def _shorten(text: str, limit: int = 800) -> str:

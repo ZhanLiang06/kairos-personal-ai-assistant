@@ -87,6 +87,11 @@ export const setGoal = (body) => request("/api/finance/goals", { method: "PUT", 
 export const explainPeriod = (body) =>
   request("/api/finance/explain", { method: "POST", ...json(body) });
 
+/* --- attachments --------------------------------------------------------- */
+
+/** Where a stored image is served from, for redisplaying a reopened thread. */
+export const attachmentUrl = (id) => `${API_BASE_URL}/api/attachments/${id}`;
+
 /* --- chat stream --------------------------------------------------------- */
 
 /**
@@ -96,12 +101,12 @@ export const explainPeriod = (body) =>
  * separated by a blank line; each carries an `event:` name and one `data:`
  * line of JSON, exactly as `_sse_event` in src/api/main.py writes them.
  */
-export async function streamChat({ message, conversationId, signal, onFrame }) {
+export async function streamChat({ message, conversationId, images = [], signal, onFrame }) {
   const response = await fetch(`${API_BASE_URL}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message, conversation_id: conversationId ?? null }),
+    body: JSON.stringify({ message, conversation_id: conversationId ?? null, images }),
     signal,
   });
 

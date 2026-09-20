@@ -8,13 +8,22 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from src.api.attachments import (
+    AttachmentError,
+    ChatImage,
+    delete_attachments,
+    image_blocks,
+    router as attachment_router,
+    save_attachments,
+)
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
 from src.db.finance_sqlite import init_finance_db
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
+from src.llm.image_digest import describe_attachments
 from src.llm.conversation_title import generate_conversation_title
 from src.logging.agent_event_log import append_agent_event
 
@@ -28,6 +37,7 @@ from src.db.conver_sqlite import (
     init_conversation_db,
     delete_conversation,
     add_run_error,
+    get_conversation_attachment_ids,
     list_conversations,
     get_conversation_events,
     set_user_conversation_title,
@@ -69,13 +79,26 @@ init_finance_db()
 
 app.include_router(finance_router)
 app.include_router(calendar_router)
+app.include_router(attachment_router)
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, description="User message to send to the agent.")
+    # An image can be the whole message -- a pasted receipt asks its own
+    # question -- so text is only required when nothing is attached.
+    message: str = Field(default="", description="User message to send to the agent.")
     conversation_id: str | None = Field(
         default=None,
         description="Selected conversation ID. If omitted, a new conversation is created.",
     )
+    images: list[ChatImage] = Field(
+        default_factory=list,
+        description="Images attached to this message, as base64 data URLs.",
+    )
+
+    @model_validator(mode="after")
+    def require_message_or_image(self) -> "ChatRequest":
+        if not self.message.strip() and not self.images:
+            raise ValueError("Send a message, an image, or both.")
+        return self
 
 class ChatResponse(BaseModel):
     reply: str
@@ -109,6 +132,7 @@ class ConversationEventResponse(BaseModel):
     status: str | None = None
     run_id: str | None = None
     created_at: str
+    attachments: list[dict[str, Any]] = []
 
 
 class ConversationDetailResponse(BaseModel):
@@ -141,6 +165,23 @@ def _generate_and_store_conversation_title(
 
     return None
 
+def _title_seed(message: str, attachments: list) -> str:
+    """What the title generator names a thread by.
+
+    An image-only message has no words to title a thread with, so the digest
+    summary stands in for them.
+    """
+    if message.strip():
+        return message
+
+    summaries = [
+        attachment.fields.get("summary")
+        for attachment in attachments
+        if attachment.fields.get("summary")
+    ]
+    return "; ".join(summaries) if summaries else "Shared an image"
+
+
 def _sse_event(event: str, data: dict[str, Any]) -> str:
     payload = json.dumps(data, ensure_ascii=False)
     return f"event: {event}\ndata: {payload}\n\n"
@@ -172,29 +213,65 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
             runtime_context = build_runtime_context()
             history = build_conversation_context(conversation_id)
             rprint(f"[bold green]Conversation history for ID {conversation_id}:[/bold green] {history}")
+
+            # Storing the images first means a rejection is reported before the
+            # run starts, rather than halfway through a reply about them.
+            try:
+                attachments = save_attachments(request.images)
+            except AttachmentError as attachment_error:
+                # The conversation row was created before the request could be
+                # checked, so a rejection here would otherwise leave an empty
+                # thread sitting in the sidebar.
+                if created_new_conversation:
+                    delete_conversation(conversation_id)
+
+                yield _sse_event("error", {
+                    "message": "attachment_rejected",
+                    "detail": str(attachment_error),
+                })
+                return
+
+            yield _sse_event("status", {
+                "code": "conversation_ready",
+                "message": "Conversation ready",
+                "conversation_id": conversation_id,
+                "attachments": [attachment.as_dict() for attachment in attachments],
+            })
+
+            if attachments:
+                # One vision call per image, before the agent runs. It is the
+                # only time these pixels are ever read: later turns replay the
+                # transcription this produces.
+                yield _sse_event("status", {
+                    "code": "reading_images",
+                    "message": f"Reading {len(attachments)} image(s)",
+                })
+                describe_attachments(attachments)
+                yield _sse_event("status", {
+                    "code": "images_read",
+                    "message": "Images read",
+                    "attachments": [attachment.as_dict() for attachment in attachments],
+                })
+
             add_user_message(
                 conversation_id,
                 request.message,
                 runtime_context=runtime_context,
+                attachments=[attachment.as_dict() for attachment in attachments],
             )
 
             if created_new_conversation:
                 title_future = TITLE_EXECUTOR.submit(
                     _generate_and_store_conversation_title,
                     conversation_id,
-                    request.message,
+                    _title_seed(request.message, attachments),
                 )
-
-            yield _sse_event("status", {
-                "code": "conversation_ready",
-                "message": "Conversation ready",
-                "conversation_id": conversation_id,
-            })
 
             for agent_event in stream_agent_events(
                 request.message,
                 history=history,
                 runtime_context=runtime_context,
+                images=image_blocks(attachments),
             ):
                 append_agent_event(agent_event)
                 print(agent_event)
@@ -299,6 +376,7 @@ def conversation_detail(conversation_id: str) -> ConversationDetailResponse:
                 status=event.status,
                 run_id=event.run_id,
                 created_at=event.created_at,
+                attachments=_parse_attachments(event.attachments_json),
             )
             for event in events
         ],
@@ -312,6 +390,8 @@ def remove_conversation(conversation_id: str) -> None:
     if get_conversation(conversation_id) is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
 
+    # The rows are about to go, so the ids have to be read before the delete.
+    delete_attachments(get_conversation_attachment_ids(conversation_id))
     delete_conversation(conversation_id)
 
 
@@ -338,6 +418,18 @@ def update_conversation_title(
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
     )
+
+def _parse_attachments(attachments_json: str | None) -> list[dict[str, Any]]:
+    if not attachments_json:
+        return []
+
+    try:
+        parsed = json.loads(attachments_json)
+    except json.JSONDecodeError:
+        return []
+
+    return parsed if isinstance(parsed, list) else []
+
 
 def _add_conversation_event_to_db(
     conversation_id: str,

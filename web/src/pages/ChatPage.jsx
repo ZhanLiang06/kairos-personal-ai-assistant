@@ -4,7 +4,12 @@ import ContextStrip from "../components/ContextStrip.jsx";
 import Composer from "../components/Composer.jsx";
 import Message from "../components/Message.jsx";
 import RunTrace from "../components/RunTrace.jsx";
-import { getConversation, streamChat } from "../lib/api.js";
+import { attachmentUrl, getConversation, streamChat } from "../lib/api.js";
+import {
+  filesToAttachments,
+  releaseAttachments,
+  toRequestImages,
+} from "../lib/attachments.js";
 import { greeting, longDate } from "../lib/format.js";
 import { stepsFromEvents, stepsFromHistory } from "../lib/trace.js";
 
@@ -22,7 +27,16 @@ function turnsFromHistory(events) {
 
   for (const event of events) {
     if (event.event_type === "user_message") {
-      turns.push({ role: "user", text: event.content ?? "" });
+      turns.push({
+        role: "user",
+        text: event.content ?? "",
+        // A reopened thread has no blob URLs left, so stored images are
+        // fetched back from the API by id.
+        images: (event.attachments ?? []).map((attachment) => ({
+          ...attachment,
+          url: attachmentUrl(attachment.id),
+        })),
+      });
       pendingTools = [];
       continue;
     }
@@ -55,6 +69,7 @@ export default function ChatPage({
   context,
 }) {
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState([]);
   const [turns, setTurns] = useState([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
@@ -62,6 +77,11 @@ export default function ChatPage({
   const abortRef = useRef(null);
   const endRef = useRef(null);
   const composerRef = useRef(null);
+
+  // Every blob URL this page has minted. A sent image leaves the composer but
+  // stays on screen in its turn, so the composer list alone is not enough to
+  // know what still needs releasing when the page goes.
+  const blobsRef = useRef([]);
 
   // A run on a fresh thread reports its new id mid-stream. That id must not be
   // mistaken for the user opening a different thread, or the history load
@@ -96,6 +116,33 @@ export default function ChatPage({
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  useEffect(() => () => releaseAttachments(blobsRef.current), []);
+
+  /* --- attaching --------------------------------------------------------- */
+
+  const attachFiles = useCallback(
+    async (files) => {
+      const { attachments: added, rejections } = await filesToAttachments(
+        files,
+        attachments.length,
+      );
+
+      blobsRef.current.push(...added);
+      if (added.length > 0) setAttachments((current) => [...current, ...added]);
+      // Say why something was dropped; silently ignoring it looks like a bug.
+      setError(rejections.length > 0 ? rejections.join(" ") : null);
+    },
+    [attachments.length],
+  );
+
+  const removeAttachment = useCallback((id) => {
+    setAttachments((current) => {
+      const going = current.find((attachment) => attachment.id === id);
+      if (going) releaseAttachments([going]);
+      return current.filter((attachment) => attachment.id !== id);
+    });
+  }, []);
+
   // Enter puts the cursor in the composer from anywhere on the page, so you can
   // start typing without reaching for the mouse. It stays out of the way when
   // you are already in a field, or using Enter to press something.
@@ -129,14 +176,28 @@ export default function ChatPage({
   const send = useCallback(
     async (text) => {
       const message = (text ?? draft).trim();
-      if (message === "" || running) return;
+      const outgoing = attachments;
+      // An image on its own is a complete message, so an empty draft is only
+      // a reason to stop when nothing is attached either.
+      if ((message === "" && outgoing.length === 0) || running) return;
 
       setDraft("");
+      setAttachments([]);
       setError(null);
       setRunning(true);
       setTurns((current) => [
         ...current,
-        { role: "user", text: message },
+        {
+          role: "user",
+          text: message,
+          // Shown from the local blob until the run reports what the server
+          // read off them; nothing is re-fetched for a turn already on screen.
+          images: outgoing.map((attachment) => ({
+            id: attachment.id,
+            name: attachment.name,
+            url: attachment.previewUrl,
+          })),
+        },
         { role: "assistant", text: "", events: [], steps: [], totalMs: 0 },
       ]);
 
@@ -148,6 +209,16 @@ export default function ChatPage({
           return next;
         });
 
+      // The user turn sits directly behind the assistant turn being written.
+      const patchUserTurn = (change) =>
+        setTurns((current) => {
+          const next = [...current];
+          const index = next.length - 2;
+          if (index < 0) return current;
+          next[index] = { ...next[index], ...change(next[index]) };
+          return next;
+        });
+
       const controller = new AbortController();
       abortRef.current = controller;
       let threadId = conversationId;
@@ -156,6 +227,7 @@ export default function ChatPage({
         await streamChat({
           message,
           conversationId: threadId,
+          images: toRequestImages(outgoing),
           signal: controller.signal,
           onFrame: (name, data) => {
             if (name === "status") {
@@ -167,6 +239,18 @@ export default function ChatPage({
               }
               if (data.code === "conversation_title_updated") {
                 onThreadsChanged();
+                return;
+              }
+              if (data.code === "images_read") {
+                // Keep the local preview URL: it is already loaded, and the
+                // stored file is the same picture. Only what was read is new.
+                patchUserTurn((turn) => ({
+                  images: (turn.images ?? []).map((image, index) => ({
+                    ...image,
+                    ...(data.attachments?.[index] ?? {}),
+                    url: image.url,
+                  })),
+                }));
                 return;
               }
 
@@ -207,7 +291,7 @@ export default function ChatPage({
         composerRef.current?.focus();
       }
     },
-    [draft, running, conversationId, setConversationId, onThreadsChanged],
+    [draft, attachments, running, conversationId, setConversationId, onThreadsChanged],
   );
 
   const stop = useCallback(() => {
@@ -241,8 +325,16 @@ export default function ChatPage({
                   running={running}
                   theme={theme}
                   fieldRef={composerRef}
+                  attachments={attachments}
+                  onAttachFiles={attachFiles}
+                  onRemoveAttachment={removeAttachment}
                   autoFocus
                 />
+                {error && (
+                  <p className="data mt-2 text-[11px]" style={{ color: "var(--pace-over)" }}>
+                    {error}
+                  </p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {OPENERS.map((opener) => (
                     <button
@@ -261,7 +353,7 @@ export default function ChatPage({
             <div className="space-y-5 py-6">
               {turns.map((turn, index) => (
                 <div key={index}>
-                  <Message role={turn.role} text={turn.text} />
+                  <Message role={turn.role} text={turn.text} images={turn.images} />
                   {turn.role !== "user" && (
                     <RunTrace
                       steps={turn.steps ?? []}
@@ -297,6 +389,9 @@ export default function ChatPage({
               running={running}
               theme={theme}
               fieldRef={composerRef}
+              attachments={attachments}
+              onAttachFiles={attachFiles}
+              onRemoveAttachment={removeAttachment}
             />
           </div>
         </div>

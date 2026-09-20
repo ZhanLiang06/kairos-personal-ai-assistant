@@ -37,6 +37,8 @@ class ConversationEvent:
     status: str | None
     run_id: str | None
     created_at: str
+    # JSON list of stored image records, on user messages that carried images.
+    attachments_json: str | None = None
 
 @dataclass
 class ConversationSummary:
@@ -91,6 +93,7 @@ def init_conversation_db() -> None:
                 tool_result_preview TEXT,
                 status TEXT,
                 run_id TEXT,
+                attachments_json TEXT,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (conversation_id) REFERENCES conversations(id)
             );
@@ -127,6 +130,12 @@ def init_conversation_db() -> None:
             connection,
             table_name="conversation_events",
             column_name="runtime_context",
+            column_definition="TEXT",
+        )
+        _ensure_column(
+            connection,
+            table_name="conversation_events",
+            column_name="attachments_json",
             column_definition="TEXT",
         )
 
@@ -198,9 +207,11 @@ def add_conversation_event(
     tool_result_preview: str | None = None,
     status: str | None = None,
     run_id: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
 ) -> int:
     now = utc_now()
     tool_args_json = json.dumps(tool_args, ensure_ascii=False) if tool_args is not None else None
+    attachments_json = json.dumps(attachments, ensure_ascii=False) if attachments else None
 
     with connect() as connection:
         cursor = connection.execute(
@@ -218,9 +229,10 @@ def add_conversation_event(
                 tool_result_preview,
                 status,
                 run_id,
+                attachments_json,
                 created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 conversation_id,
@@ -235,6 +247,7 @@ def add_conversation_event(
                 tool_result_preview,
                 status,
                 run_id,
+                attachments_json,
                 now,
             ),
         )
@@ -255,12 +268,14 @@ def add_user_message(
     conversation_id: str,
     content: str,
     runtime_context: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
 ) -> int:
     return add_conversation_event(
         conversation_id=conversation_id,
         event_type="user_message",
         content=content,
         runtime_context=runtime_context,
+        attachments=attachments,
     )
 
 def add_assistant_message(conversation_id: str, content: str, run_id: str | None = None) -> int:
@@ -428,6 +443,7 @@ def _row_to_event(row: sqlite3.Row) -> ConversationEvent:
         status=row["status"],
         run_id=row["run_id"],
         created_at=row["created_at"],
+        attachments_json=row["attachments_json"],
     )
 
 def add_run_error(
@@ -442,6 +458,37 @@ def add_run_error(
         status="failed",
         run_id=run_id,
     )
+
+def get_conversation_attachment_ids(conversation_id: str) -> list[str]:
+    """Every stored image id in a thread, so deleting it can drop the files too."""
+    attachment_ids: list[str] = []
+
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT attachments_json
+            FROM conversation_events
+            WHERE conversation_id = ?
+              AND attachments_json IS NOT NULL
+            """,
+            (conversation_id,),
+        ).fetchall()
+
+    for row in rows:
+        try:
+            attachments = json.loads(row["attachments_json"])
+        except json.JSONDecodeError:
+            continue
+
+        if isinstance(attachments, list):
+            attachment_ids.extend(
+                attachment["id"]
+                for attachment in attachments
+                if isinstance(attachment, dict) and attachment.get("id")
+            )
+
+    return attachment_ids
+
 
 def delete_conversation(conversation_id: str) -> None:
     with connect() as connection:
