@@ -4,8 +4,8 @@ This project uses a local-first deployment model:
 
 - Frontend: Cloudflare Pages, built from `web/` with Vite
 - Backend: local FastAPI server, JSON only
-- Public frontend domain: `https://bojiakpui-xyz-student-web-app.me`
-- Public API domain: `https://api.bojiakpui-xyz-student-web-app.me`
+- Public frontend domain: `https://zhanliang.dev`
+- Public API domain: `https://api.zhanliang.dev`
 - Backend exposure: Cloudflare named tunnel to `http://localhost:8000`
 - Browser authentication: Cloudflare Access
 - Streaming: Server-Sent Events (SSE)
@@ -15,7 +15,7 @@ This project uses a local-first deployment model:
 ```text
 Browser
 -> Cloudflare Pages frontend (static build of web/)
--> api.bojiakpui-xyz-student-web-app.me
+-> api.zhanliang.dev
 -> Cloudflare Access
 -> Cloudflare Tunnel
 -> local FastAPI
@@ -49,7 +49,7 @@ Output:         web/dist
 Set this for both Production and Preview:
 
 ```text
-VITE_API_BASE_URL = https://api.bojiakpui-xyz-student-web-app.me
+VITE_API_BASE_URL = https://api.zhanliang.dev
 ```
 
 It is baked in at build time, so changing it requires a redeploy. The app also
@@ -70,13 +70,13 @@ hard refresh on it does not 404:
 Unchanged. The named tunnel routes only the API subdomain to FastAPI:
 
 ```text
-api.bojiakpui-xyz-student-web-app.me -> http://localhost:8000
+api.zhanliang.dev -> http://localhost:8000
 ```
 
 The root frontend domain stays on Pages:
 
 ```text
-bojiakpui-xyz-student-web-app.me -> Cloudflare Pages
+zhanliang.dev -> Cloudflare Pages
 ```
 
 ## Cloudflare Access And CORS
@@ -130,7 +130,7 @@ npm run preview --prefix web
 Frontend:
 
 ```powershell
-curl.exe -L -I https://bojiakpui-xyz-student-web-app.me/
+curl.exe -L -I https://zhanliang.dev/
 ```
 
 Expected: `Content-Type: text/html`.
@@ -138,7 +138,7 @@ Expected: `Content-Type: text/html`.
 SPA route:
 
 ```powershell
-curl.exe -L -I https://bojiakpui-xyz-student-web-app.me/finance
+curl.exe -L -I https://zhanliang.dev/finance
 ```
 
 Expected: `200` and `Content-Type: text/html` — not a 404. A 404 here means
@@ -147,8 +147,8 @@ Expected: `200` and `Content-Type: text/html` — not a 404. A 404 here means
 CORS preflight:
 
 ```powershell
-curl.exe -i -X OPTIONS https://api.bojiakpui-xyz-student-web-app.me/chat/stream `
-  -H "Origin: https://bojiakpui-xyz-student-web-app.me" `
+curl.exe -i -X OPTIONS https://api.zhanliang.dev/chat/stream `
+  -H "Origin: https://zhanliang.dev" `
   -H "Access-Control-Request-Method: POST" `
   -H "Access-Control-Request-Headers: content-type"
 ```
@@ -156,7 +156,7 @@ curl.exe -i -X OPTIONS https://api.bojiakpui-xyz-student-web-app.me/chat/stream 
 Expected:
 
 ```text
-Access-Control-Allow-Origin: https://bojiakpui-xyz-student-web-app.me
+Access-Control-Allow-Origin: https://zhanliang.dev
 Access-Control-Allow-Credentials: true
 ```
 
@@ -164,5 +164,5 @@ Finally, open the frontend and send a message. If Access asks for login,
 authenticate against the API domain first:
 
 ```text
-https://api.bojiakpui-xyz-student-web-app.me/health
+https://api.zhanliang.dev/health
 ```
