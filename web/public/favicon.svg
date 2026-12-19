@@ -11,10 +11,12 @@
       <stop offset="1" stop-color="#4a14c9"/>
     </radialGradient>
   </defs>
+  <g transform="translate(69 0) scale(-1 1)">
   <g stroke="#0a0414" stroke-width="1.6" stroke-linejoin="miter" stroke-miterlimit="10" paint-order="stroke">
     <path d="M9 41.8 L23.6 31 L18.8 36 L60.5 19.2 L48 27.8 L22 35.6 Z" fill="url(#blade)"/>
     <path d="M21.2 36.8 L41.5 31 Q38.5 38 33 40.2 Q27 41 21.2 36.8 Z" fill="url(#iris)"/>
     <path d="M43.2 30.7 L48.2 29.4 Q44.2 35 39.6 38.4 Q42.5 34.5 43.2 30.7 Z" fill="url(#blade)"/>
   </g>
   <path d="M29.8 34 L34.4 32.6 L32 38.6 Z" fill="#0a0414"/>
+  </g>
 </svg>
