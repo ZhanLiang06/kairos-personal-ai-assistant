@@ -11,7 +11,7 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export const API_BASE_URL = LOCAL_HOSTS.has(window.location.hostname)
   ? ""
-  : import.meta.env.VITE_API_BASE_URL ?? "https://api.zhanliang.dev";
+  : import.meta.env.VITE_API_BASE_URL ?? "https://kairos-api.zhanliang.dev";
 
 class ApiError extends Error {
   constructor(message, status) {

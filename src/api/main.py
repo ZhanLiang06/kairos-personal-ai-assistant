@@ -55,8 +55,7 @@ ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:4173",
     "http://localhost:4173",
-    "https://zhanliang.dev",
-    "https://www.zhanliang.dev",
+    "https://kairos.zhanliang.dev",
     # Old domain, kept while it still serves the previous build. Remove once
     # it is retired in Cloudflare.
     "https://bojiakpui-xyz-student-web-app.me",

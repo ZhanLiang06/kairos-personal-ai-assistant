@@ -4,8 +4,10 @@ This project uses a local-first deployment model:
 
 - Frontend: Cloudflare Workers static assets, built from `web/` with Vite
 - Backend: local FastAPI server, JSON only
-- Public frontend domain: `https://zhanliang.dev`
-- Public API domain: `https://api.zhanliang.dev`
+- Public frontend domain: `https://kairos.zhanliang.dev`
+- Public API domain: `https://kairos-api.zhanliang.dev`
+  (one level under `zhanliang.dev`, so the free Universal SSL certificate
+  covers it; `api.kairos.zhanliang.dev` would need Advanced Certificate Manager)
 - Backend exposure: Cloudflare named tunnel to `http://localhost:8000`
 - Browser authentication: Cloudflare Access
 - Streaming: Server-Sent Events (SSE)
@@ -15,7 +17,7 @@ This project uses a local-first deployment model:
 ```text
 Browser
 -> Cloudflare Workers frontend (static build of web/)
--> api.zhanliang.dev
+-> kairos-api.zhanliang.dev
 -> Cloudflare Access
 -> Cloudflare Tunnel
 -> local FastAPI
@@ -42,7 +44,7 @@ Set this under **Settings → Build → Variables and secrets** (a build variabl
 not a runtime one):
 
 ```text
-VITE_API_BASE_URL = https://api.zhanliang.dev
+VITE_API_BASE_URL = https://kairos-api.zhanliang.dev
 ```
 
 It is baked in at build time, so changing it requires a redeploy. The app also
@@ -63,13 +65,13 @@ deployment and is not needed on Workers.
 Unchanged. The named tunnel routes only the API subdomain to FastAPI:
 
 ```text
-api.zhanliang.dev -> http://localhost:8000
+kairos-api.zhanliang.dev -> http://localhost:8000
 ```
 
-The root frontend domain is served by the Workers frontend:
+The frontend subdomain is served by the Workers frontend:
 
 ```text
-zhanliang.dev -> Cloudflare Workers (kairos)
+kairos.zhanliang.dev -> Cloudflare Workers (kairos)
 ```
 
 ## Cloudflare Access And CORS
@@ -123,7 +125,7 @@ npm run preview --prefix web
 Frontend:
 
 ```powershell
-curl.exe -L -I https://zhanliang.dev/
+curl.exe -L -I https://kairos.zhanliang.dev/
 ```
 
 Expected: `Content-Type: text/html`.
@@ -131,7 +133,7 @@ Expected: `Content-Type: text/html`.
 SPA route:
 
 ```powershell
-curl.exe -L -I https://zhanliang.dev/finance
+curl.exe -L -I https://kairos.zhanliang.dev/finance
 ```
 
 Expected: `200` and `Content-Type: text/html` — not a 404. A 404 here means
@@ -140,8 +142,8 @@ Expected: `200` and `Content-Type: text/html` — not a 404. A 404 here means
 CORS preflight:
 
 ```powershell
-curl.exe -i -X OPTIONS https://api.zhanliang.dev/chat/stream `
-  -H "Origin: https://zhanliang.dev" `
+curl.exe -i -X OPTIONS https://kairos-api.zhanliang.dev/chat/stream `
+  -H "Origin: https://kairos.zhanliang.dev" `
   -H "Access-Control-Request-Method: POST" `
   -H "Access-Control-Request-Headers: content-type"
 ```
@@ -149,7 +151,7 @@ curl.exe -i -X OPTIONS https://api.zhanliang.dev/chat/stream `
 Expected:
 
 ```text
-Access-Control-Allow-Origin: https://zhanliang.dev
+Access-Control-Allow-Origin: https://kairos.zhanliang.dev
 Access-Control-Allow-Credentials: true
 ```
 
@@ -157,5 +159,5 @@ Finally, open the frontend and send a message. If Access asks for login,
 authenticate against the API domain first:
 
 ```text
-https://api.zhanliang.dev/health
+https://kairos-api.zhanliang.dev/health
 ```
