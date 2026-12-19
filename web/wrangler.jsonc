@@ -1,0 +1,14 @@
+// Cloudflare Workers config for the frontend. The site is static: `npm run
+// build` writes it to dist/, and Workers serves those files with no script.
+// `name` must match the Worker's name in the Cloudflare dashboard.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kairos",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // /finance and other client-side routes have no file of their own, so
+    // send any path that isn't a file to index.html and let React route it.
+    "not_found_handling": "single-page-application"
+  }
+}

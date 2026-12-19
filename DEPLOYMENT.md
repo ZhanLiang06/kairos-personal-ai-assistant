@@ -2,7 +2,7 @@
 
 This project uses a local-first deployment model:
 
-- Frontend: Cloudflare Pages, built from `web/` with Vite
+- Frontend: Cloudflare Workers static assets, built from `web/` with Vite
 - Backend: local FastAPI server, JSON only
 - Public frontend domain: `https://zhanliang.dev`
 - Public API domain: `https://api.zhanliang.dev`
@@ -14,7 +14,7 @@ This project uses a local-first deployment model:
 
 ```text
 Browser
--> Cloudflare Pages frontend (static build of web/)
+-> Cloudflare Workers frontend (static build of web/)
 -> api.zhanliang.dev
 -> Cloudflare Access
 -> Cloudflare Tunnel
@@ -22,31 +22,24 @@ Browser
 -> local agent
 ```
 
-## Cloudflare Pages
+## Cloudflare Workers (frontend)
 
-The frontend is now a Vite build, not a folder of hand-written files, so Pages
-needs a build command. Settings:
+The frontend is a static Vite build served by Cloudflare Workers static assets,
+deployed from GitHub with Workers Builds. `web/wrangler.jsonc` tells Wrangler to
+upload `web/dist`; there is no Worker script. Settings for **Create application
+→ From Git repository**:
 
 | Setting | Value |
 | --- | --- |
-| Framework preset | None (or Vite) |
+| Project name | `kairos` (must match `name` in `web/wrangler.jsonc`) |
 | Build command | `npm ci && npm run build` |
-| Build output directory | `web/dist` |
-| Root directory | `web` |
-| Node version | 20 or newer |
+| Deploy command | `npx wrangler deploy` |
+| Path (Advanced settings) | `/web` |
 
-With **Root directory** set to `web`, the build command runs inside that folder
-and the output directory is `dist` relative to it. If your Pages project has no
-root-directory setting, leave it blank and use:
+### Build variable
 
-```text
-Build command:  npm ci --prefix web && npm run build --prefix web
-Output:         web/dist
-```
-
-### Environment variable
-
-Set this for both Production and Preview:
+Set this under **Settings → Build → Variables and secrets** (a build variable,
+not a runtime one):
 
 ```text
 VITE_API_BASE_URL = https://api.zhanliang.dev
@@ -58,12 +51,12 @@ when served from localhost.
 
 ### SPA routing
 
-`/finance` is a client-side route. `web/public/_redirects` ships this rule so a
-hard refresh on it does not 404:
+`/finance` is a client-side route. `web/wrangler.jsonc` sets
+`not_found_handling` to `single-page-application`, so any path that is not a
+file is served `index.html` and a hard refresh on `/finance` does not 404.
 
-```text
-/*    /index.html   200
-```
+`web/public/_redirects` holds the same rule for the older Cloudflare Pages
+deployment and is not needed on Workers.
 
 ## Cloudflare Tunnel
 
@@ -73,10 +66,10 @@ Unchanged. The named tunnel routes only the API subdomain to FastAPI:
 api.zhanliang.dev -> http://localhost:8000
 ```
 
-The root frontend domain stays on Pages:
+The root frontend domain is served by the Workers frontend:
 
 ```text
-zhanliang.dev -> Cloudflare Pages
+zhanliang.dev -> Cloudflare Workers (kairos)
 ```
 
 ## Cloudflare Access And CORS
