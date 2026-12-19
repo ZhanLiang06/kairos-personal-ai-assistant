@@ -1,22 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="7.5 3.5 54 54">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 -45 1212 1212">
   <defs>
     <linearGradient id="blade" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#5a1fe0"/>
-      <stop offset="0.55" stop-color="#7d3cff"/>
-      <stop offset="1" stop-color="#5a1fe0"/>
+      <stop offset="0" stop-color="#4a14d6"/>
+      <stop offset="0.45" stop-color="#b47cff"/>
+      <stop offset="1" stop-color="#4a14d6"/>
     </linearGradient>
-    <radialGradient id="iris" cx="33" cy="38.5" r="11" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#efe2ff"/>
-      <stop offset="0.4" stop-color="#9a5cff"/>
-      <stop offset="1" stop-color="#4a14c9"/>
+    <linearGradient id="hook" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#b47cff"/>
+      <stop offset="1" stop-color="#3d0fc0"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="640" cy="800" r="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f6ecff"/>
+      <stop offset="0.45" stop-color="#8a3cff"/>
+      <stop offset="1" stop-color="#3d0fc0"/>
     </radialGradient>
   </defs>
-  <g transform="translate(69 0) scale(-1 1)">
-  <g stroke="#0a0414" stroke-width="1.6" stroke-linejoin="miter" stroke-miterlimit="10" paint-order="stroke">
-    <path d="M9 41.8 L23.6 31 L18.8 36 L60.5 19.2 L48 27.8 L22 35.6 Z" fill="url(#blade)"/>
-    <path d="M21.2 36.8 L41.5 31 Q38.5 38 33 40.2 Q27 41 21.2 36.8 Z" fill="url(#iris)"/>
-    <path d="M43.2 30.7 L48.2 29.4 Q44.2 35 39.6 38.4 Q42.5 34.5 43.2 30.7 Z" fill="url(#blade)"/>
-  </g>
-  <path d="M29.8 34 L34.4 32.6 L32 38.6 Z" fill="#0a0414"/>
+  <g>
+    <g stroke="#0a0414" stroke-width="24" stroke-linejoin="miter" stroke-miterlimit="10" paint-order="stroke">
+      <path d="M28 815 L380 560 Q300 630 228 712 Q560 600 865 405 L1228 290 L1000 470 L1170 482 Q1060 490 975 495 Q700 545 360 670 Q160 740 28 815 Z" fill="url(#blade)"/>
+      <path d="M238 772 Q340 715 566 655 L702 617 Q820 585 927 565 Q860 700 760 770 Q690 815 630 812 Q520 808 380 775 Q300 758 238 772 Z" fill="url(#iris)"/>
+      <path d="M1013 552 L1108 528 Q990 690 800 830 Q930 700 1013 552 Z" fill="url(#hook)"/>
+    </g>
+    <path d="M566 655 Q600 740 632 808 Q680 720 702 617 Z" fill="#050208"/>
   </g>
 </svg>
