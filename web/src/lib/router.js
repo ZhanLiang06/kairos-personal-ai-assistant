@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
  * Two routes do not justify a routing library. This is enough: read the path,
  * listen for back/forward, and expose a navigate that pushes history.
  *
- * Cloudflare Pages needs public/_redirects to serve index.html for every path,
- * otherwise a hard refresh on /finance 404s before this ever runs.
+ * The host must serve index.html for every path that is not a file, otherwise
+ * a hard refresh on /finance 404s before this ever runs. On Cloudflare Workers
+ * that is `not_found_handling` in wrangler.jsonc.
  */
 export function useRoute() {
   const [path, setPath] = useState(() => window.location.pathname);

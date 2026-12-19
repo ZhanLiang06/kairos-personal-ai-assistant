@@ -57,8 +57,8 @@ when served from localhost.
 `not_found_handling` to `single-page-application`, so any path that is not a
 file is served `index.html` and a hard refresh on `/finance` does not 404.
 
-`web/public/_redirects` holds the same rule for the older Cloudflare Pages
-deployment and is not needed on Workers.
+Do not add a `_redirects` file with `/* /index.html 200` (the old Pages
+setup). Workers rejects that rule as an infinite loop and the deploy fails.
 
 ## Cloudflare Tunnel
 
@@ -137,7 +137,7 @@ curl.exe -L -I https://kairos.zhanliang.dev/finance
 ```
 
 Expected: `200` and `Content-Type: text/html` — not a 404. A 404 here means
-`_redirects` did not ship.
+the `not_found_handling` setting in `web/wrangler.jsonc` is missing.
 
 CORS preflight:
 
