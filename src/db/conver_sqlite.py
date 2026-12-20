@@ -1,5 +1,7 @@
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,8 +65,15 @@ def utc_now() -> str:
     """Returns the current UTC time as an ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
-def connect(db_path: Path | None = None) -> sqlite3.Connection:
-    """Open a conversations database: the calling user's, unless one is named."""
+@contextmanager
+def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
+    """
+    A transaction on a conversations database: the calling user's, unless
+    one is named. Committed on success, rolled back on error, always closed.
+
+    Closing matters on Windows: a file left open, even by a connection only
+    waiting for garbage collection, cannot be moved or deleted.
+    """
     if db_path is None:
         # Imported here because userspace sets up this module's database.
         from src.userspace import current_scope
@@ -74,7 +83,11 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 def init_conversation_db(db_path: Path) -> None:
     with connect(db_path) as connection:
