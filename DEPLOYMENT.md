@@ -93,7 +93,77 @@ FastAPI then answers with the CORS headers from `ALLOWED_ORIGINS` in
 `src/api/main.py`. That list now includes the Vite dev ports (5173, 4173) and
 no longer includes `:8000`, because FastAPI no longer serves any HTML.
 
+## Accounts And Users
+
+Kairos is invite-only, with one owner. Every request is checked twice: Cloudflare
+Access decides who reaches the API at all, then FastAPI verifies the signed token
+Access attaches (`Cf-Access-Jwt-Assertion`) and maps it to a Kairos account. The
+plain `Cf-Access-Authenticated-User-Email` header is never trusted.
+
+Each account's data lives in `data/users/<account id>/`. Accounts, invites and
+logins are in `data/app.sqlite3`.
+
+### Settings in `.env`
+
+```text
+KAIROS_OWNER_EMAIL=you@gmail.com
+CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
+CF_ACCESS_AUD=<AUD tag>
+```
+
+- **Team domain:** Zero Trust dashboard → Settings → Custom Pages (or the
+  login page URL): `https://<team>.cloudflareaccess.com`.
+- **AUD tag:** Zero Trust → Access → Applications → the API application →
+  Overview → *Application Audience (AUD) Tag*.
+
+Without these two, every request through the tunnel is refused with 401.
+
+### Inviting someone
+
+1. Add their email to the Access application's policy, so they can reach the API.
+2. `uv run python -m scripts.invite_user them@gmail.com`, so Kairos gives them
+   an account on first sign-in.
+3. If they will connect a calendar: Google Cloud Console → Google Auth Platform →
+   Audience → Test users → add their Gmail.
+
+On first sign-in they accept the terms (`/terms`; version in `src/auth/terms.py`).
+`invite_user.py them@gmail.com --revoke` switches an account off; their folder
+stays on disk. `invite_user.py --list` shows invites and accounts.
+
+### Google Calendar, per user
+
+Each user connects their own calendar from the home page. That needs a Google
+OAuth client of type **Web application** (the old Desktop client cannot do it):
+
+- Authorized redirect URIs:
+  `https://kairos-api.zhanliang.dev/api/integrations/google/callback` and
+  `http://localhost:8000/api/integrations/google/callback`
+- Save its JSON and set `GOOGLE_OAUTH_WEB_CLIENT_SECRETS_PATH` to it.
+
+While the Google app's publishing status is *Testing*, only listed test users
+can connect, and their connection expires after 7 days; Kairos then shows
+Connect again. Lifting that needs Google's verification of the
+`calendar.events` scope.
+
+### Moving existing data (once)
+
+Before accounts, everything was in shared files in `data/`. To move it into the
+owner's folder:
+
+1. Stop the backend (and anything else with `data/` files open, such as DB Browser).
+2. `uv run python -m scripts.migrate_to_multiuser --dry-run` and read the list.
+3. `uv run python -m scripts.migrate_to_multiuser --display-name <your name>`.
+   It backs up first, to `data/backup-<timestamp>/`.
+4. Start the backend and check your threads, ledger and calendar.
+5. Deploy the frontend. The backend goes first: the old frontend still works
+   against it, but the new frontend needs `/api/me`.
+
 ## Local Development
+
+Set `KAIROS_DEV_USER_EMAIL` in `.env` to sign in as that email on localhost.
+It only applies to requests whose `Host` is localhost or 127.0.0.1 and carry no
+Cloudflare token. Tunnel traffic also arrives from 127.0.0.1 (cloudflared runs on
+this PC), so the check is on `Host`, never the client address.
 
 Two processes. The API:
 

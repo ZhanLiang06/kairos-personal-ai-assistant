@@ -221,7 +221,10 @@ does the same work.
 
 ```text
 src/
-  api/         FastAPI app — chat SSE, conversations, finance, calendar routes
+  auth/        accounts, invites, terms, the Cloudflare Access login check, the request gate
+  userspace.py each user's data folder, and the one place that knows its layout
+  capabilities.py  which features each user gets (finance, notes, todos, calendar)
+  api/         FastAPI app — chat SSE, conversations, finance, calendar, account, Google connect
   llm/         agent construction, prompts, conversation context, report narration
   tools/       LangChain tools: obsidian, todos, google_calendar, finance, general
   finance/     service, summary, money, fx, codes, importer — the finance core
@@ -229,7 +232,7 @@ src/
   db/          SQLite schemas (conversations, finance) and the Chroma vault store
   logging/     agent event log
 web/           React + Vite frontend (chat page, finance page, skins)
-scripts/       vault ingestion, the file watcher, and Google OAuth helpers
+scripts/       vault ingestion, the file watcher, Google OAuth, invites, and the data migration
 tests/         pytest suite over the finance module, tools, and API
 TOOLS.md       every agent tool, what it does, and when it is used
 ```
@@ -243,19 +246,31 @@ Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 20+, and Tesseract
 Set up the environment (`.env`):
 
 ```text
-VAULT_PATH=                            # your Obsidian vault
+VAULT_PATH=                            # your Obsidian vault (owner-only features)
 GOOGLE_API_KEY=                        # Gemini
-GOOGLE_OAUTH_CLIENT_SECRETS_PATH=      # Google Calendar OAuth client
-GOOGLE_CALENDAR_TOKEN_PATH=
-GOOGLE_CALENDAR_ID=
+GOOGLE_CALENDAR_ID=                    # optional, defaults to primary
 CONVERSATION_TITLE_MODEL=              # optional, defaults to the agent model
+
+KAIROS_OWNER_EMAIL=                    # the owner's sign-in email
+KAIROS_DEV_USER_EMAIL=                 # local development only: who you are on localhost
+CF_ACCESS_TEAM_DOMAIN=                 # e.g. myteam.cloudflareaccess.com
+CF_ACCESS_AUD=                         # the Access application's AUD tag
+
+GOOGLE_OAUTH_WEB_CLIENT_SECRETS_PATH=  # Web application OAuth client, for Connect Google Calendar
+GOOGLE_OAUTH_CLIENT_SECRETS_PATH=      # optional: Desktop client, for the owner's fallback script
+KAIROS_FRONTEND_URL=                   # optional: where Google sends people back to
 ```
 
-Authorize Google Calendar once:
+Kairos has accounts. Each user's chats, ledger, images and Google token live in their own
+folder under `data/users/<id>/`, and nobody can reach another user's. The owner also gets
+the Obsidian notes and to-dos. Everyone else is invite-only:
 
 ```bash
-uv run python -m scripts.google_calendar_oauth
+uv run python -m scripts.invite_user someone@gmail.com
 ```
+
+Connect Google Calendar from the calendar tile on the home page. The owner can also do it
+from this PC with `uv run python -m scripts.google_calendar_oauth`.
 
 Ingest the vault into the vector store — the first run embeds everything, later runs only
 touch what changed:
@@ -271,7 +286,8 @@ registered as a Task Scheduler task that starts at logon:
 powershell -ExecutionPolicy Bypass -File scripts/watch_vault.ps1
 ```
 
-Start the API:
+Start the API. With `KAIROS_DEV_USER_EMAIL` set, requests from localhost sign in as that
+email; everything arriving through the tunnel needs a Cloudflare token:
 
 ```bash
 uv run uvicorn src.api.main:app --reload --host 127.0.0.1 --port 8000
@@ -291,7 +307,8 @@ Run the tests:
 uv run pytest
 ```
 
-Deployment — Cloudflare Pages settings, the tunnel, Access, and CORS — is documented in [DEPLOYMENT.md](DEPLOYMENT.md).
+Deployment — Cloudflare Workers settings, the tunnel, Access, CORS, inviting users, and
+the one-time move to per-user folders — is documented in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
