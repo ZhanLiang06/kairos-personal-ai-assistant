@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from dotenv import load_dotenv
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -11,11 +12,12 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field, field_validator, model_validator
 from rich import print as rprint
 
+from src.userspace import current_scope
+
 load_dotenv()
 
 DEFAULT_TIMEZONE = "Asia/Kuala_Lumpur"
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
-TOKEN_PATH = Path(os.environ.get("GOOGLE_CALENDAR_TOKEN_PATH", "data/google_calendar_token.json"))
 CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "primary")
 
 CalendarCategory = Literal[
@@ -178,24 +180,41 @@ class DeleteGoogleCalendarEventsInput(BaseModel):
             raise ValueError("Deleting calendar events requires explicit user confirmation.")
         return self
 
-def _load_credentials() -> Credentials:
-    if not TOKEN_PATH.exists():
-        raise RuntimeError(
-            f"Google Calendar token not found at {TOKEN_PATH}. "
-            "Run the OAuth setup script first."
-        )
+class CalendarNotConnected(RuntimeError):
+    """The calling user has no working Google Calendar connection."""
 
-    creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+
+RECONNECT_MESSAGE = (
+    "Google Calendar is not connected. "
+    "Connect it from the calendar tile on the Kairos home page."
+)
+
+
+def _load_credentials() -> Credentials:
+    """The calling user's Google credentials, refreshed if they have expired."""
+    token_path = current_scope().google_token
+    if not token_path.exists():
+        raise CalendarNotConnected(RECONNECT_MESSAGE)
+
+    creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
 
     if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-        TOKEN_PATH.write_text(
-        creds.to_json(),
-        encoding="utf-8",
-    )
+        try:
+            creds.refresh(Request())
+        except RefreshError as error:
+            # Google refused the refresh token: the user revoked access, or it
+            # expired (after 7 days while the Google app is in Testing). The
+            # token is useless now, so drop it and let the user reconnect.
+            token_path.unlink(missing_ok=True)
+            raise CalendarNotConnected(
+                "The Google Calendar connection has expired or was revoked. "
+                "Reconnect it from the calendar tile on the Kairos home page."
+            ) from error
+
+        token_path.write_text(creds.to_json(), encoding="utf-8")
 
     if not creds.valid:
-        raise RuntimeError("Google Calendar credentials are invalid. Re-run OAuth setup.")
+        raise CalendarNotConnected(RECONNECT_MESSAGE)
 
     return creds
 

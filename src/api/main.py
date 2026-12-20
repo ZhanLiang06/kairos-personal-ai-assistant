@@ -22,6 +22,7 @@ from src.api.attachments import (
 )
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
+from src.api.integrations import router as integrations_router
 from src.auth.middleware import AuthMiddleware
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
@@ -87,6 +88,7 @@ app.include_router(account_router)
 app.include_router(finance_router)
 app.include_router(calendar_router)
 app.include_router(attachment_router)
+app.include_router(integrations_router)
 
 class ChatRequest(BaseModel):
     # An image can be the whole message -- a pasted receipt asks its own

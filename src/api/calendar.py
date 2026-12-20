@@ -15,7 +15,7 @@ from datetime import datetime, time, timedelta, timezone
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from src.tools.google_calendar import DEFAULT_TIMEZONE, fetch_raw_events
+from src.tools.google_calendar import DEFAULT_TIMEZONE, CalendarNotConnected, fetch_raw_events
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
 
@@ -49,6 +49,9 @@ class CalendarEventResponse(BaseModel):
 class TodayResponse(BaseModel):
     date: str
     timezone: str
+    # False when this user has not connected a calendar, or the connection
+    # lapsed. The tile then offers to connect instead of showing a free day.
+    connected: bool = True
     events: list[CalendarEventResponse]
 
 
@@ -82,6 +85,13 @@ def today() -> TodayResponse:
 
     try:
         items = fetch_raw_events(start.isoformat(), end.isoformat(), max_results=20)
+    except CalendarNotConnected:
+        return TodayResponse(
+            date=local_today.isoformat(),
+            timezone=DEFAULT_TIMEZONE,
+            connected=False,
+            events=[],
+        )
     except Exception as exc:
         # The token can expire or the OAuth setup may never have been run.
         # Say which, rather than returning an empty day that looks free.
