@@ -293,6 +293,17 @@ email; everything arriving through the tunnel needs a Cloudflare token:
 uv run uvicorn src.api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
+To have the API start with Windows instead, register the `kairos-api` Task Scheduler task
+once from an elevated PowerShell. It runs at boot, signed in or not, restarts the server if
+it exits, and logs to `data/logs/api.log`:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/register_api_task.ps1
+```
+
+It holds port 8000, so stop it before running the `--reload` server by hand
+(`Stop-ScheduledTask kairos-api`; `Start-ScheduledTask kairos-api` brings it back).
+
 Start the frontend in another terminal, then open `http://localhost:5173`:
 
 ```bash
