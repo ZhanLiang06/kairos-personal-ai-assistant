@@ -88,9 +88,12 @@ def test_every_tool_has_a_unique_name_and_description():
 
 
 def test_tools_are_registered_with_the_agent():
-    from src.llm.langchain_agent import TOOLS
+    from src.capabilities import Capabilities
+    from src.llm.langchain_agent import tools_for
 
-    registered = {tool.name for tool in TOOLS}
+    # Finance is the one feature every user has, owner or not.
+    member = Capabilities(finance=True, notes=False, todos=False, calendar=False)
+    registered = {tool.name for tool in tools_for(member)}
 
     for tool in FINANCE_TOOLS:
         assert tool.name in registered

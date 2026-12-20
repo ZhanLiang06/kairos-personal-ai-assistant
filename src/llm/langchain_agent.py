@@ -13,7 +13,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from rich import print as rprint
 
 from uuid import uuid4
-from src.llm.prompts import SYSTEM_PROMPT
+from src.capabilities import Capabilities, current_capabilities
+from src.llm.prompts import build_system_prompt
 from src.tools.general import format_current_time, get_current_time
 from src.tools.obsidian import (
     list_vault_structure,
@@ -39,20 +40,28 @@ load_dotenv()
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_AGENT_STEPS = 20
 
-TOOLS = [
-    get_current_time,
-    list_vault_structure,
-    search_notes,
+NOTES_TOOLS = [list_vault_structure, search_notes]
+CALENDAR_TOOLS = [
     create_google_calendar_events,
     list_google_calendar_events,
     update_google_calendar_events,
     delete_google_calendar_events,
-    list_daily_todos,
-    add_daily_todos,
-    update_daily_todos,
-    delete_daily_todos,
-    *FINANCE_TOOLS,
 ]
+TODO_TOOLS = [list_daily_todos, add_daily_todos, update_daily_todos, delete_daily_todos]
+
+
+def tools_for(capabilities: Capabilities) -> list:
+    """The tools one user's agent gets. A tool left out is one it can never call."""
+    tools = [get_current_time]
+    if capabilities.notes:
+        tools += NOTES_TOOLS
+    if capabilities.calendar:
+        tools += CALENDAR_TOOLS
+    if capabilities.todos:
+        tools += TODO_TOOLS
+    if capabilities.finance:
+        tools += FINANCE_TOOLS
+    return tools
 
 
 def build_runtime_context() -> str:
@@ -80,12 +89,14 @@ def build_user_content(
     return [{"type": "text", "text": text}, *images]
 
 
-def build_agent():
+def build_agent(capabilities: Capabilities | None = None):
+    """An agent for the calling user: only their tools, and a prompt about only those."""
+    capabilities = capabilities or current_capabilities()
     llm = ChatGoogleGenerativeAI(model=MODEL_NAME, temperature=1.0)
     return create_agent(
         model=llm,
-        tools=TOOLS,
-        system_prompt=SYSTEM_PROMPT,
+        tools=tools_for(capabilities),
+        system_prompt=build_system_prompt(capabilities),
     )
 
 def run_agent(
@@ -252,12 +263,20 @@ def stream_agent_events(
 
 
 if __name__ == "__main__":
+    from src.auth.context import acting_as
+    from src.auth.users import get_user_by_email, owner_email
+
+    owner = get_user_by_email(owner_email())
+    if owner is None:
+        raise SystemExit("The owner has no account yet. Run scripts/migrate_to_multiuser.py first.")
+
     messages = []
     questions = ["wat did i do at my rnd intern at goreal"]
 
-    for question in questions:
-        messages = run_agent(question, messages)
-        print(messages[-1].content)
+    with acting_as(owner):
+        for question in questions:
+            messages = run_agent(question, messages)
+            print(messages[-1].content)
 
     rprint("\n\nConversation history:")
     for msg in messages:

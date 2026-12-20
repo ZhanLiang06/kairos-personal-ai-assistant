@@ -16,6 +16,8 @@ from pydantic import (
     field_validator,
 )
 
+from src.capabilities import owner_only_refusal
+
 
 load_dotenv()
 
@@ -795,6 +797,9 @@ def list_daily_todos(
 
     This operation is read-only and does not create files.
     """
+    if refusal := owner_only_refusal():
+        return refusal
+
 
     resolved_date = _resolve_target_date(
         target_date
@@ -855,6 +860,9 @@ def add_daily_todos(
     The agent must compare against a fresh list result before
     calling this tool.
     """
+    if refusal := owner_only_refusal():
+        return refusal
+
 
     if not items:
         raise ValueError(
@@ -923,6 +931,9 @@ def update_daily_todos(
     Each update must use index and expected_text from the latest
     list_daily_todos result.
     """
+    if refusal := owner_only_refusal():
+        return refusal
+
 
     if not updates:
         raise ValueError(
@@ -1063,6 +1074,9 @@ def delete_daily_todos(
     Each deletion must use index and expected_text from the latest
     list_daily_todos result.
     """
+    if refusal := owner_only_refusal():
+        return refusal
+
 
     if not delete_items:
         raise ValueError(

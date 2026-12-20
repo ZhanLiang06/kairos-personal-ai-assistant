@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from src.auth.context import current_user
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import User, accept_terms
+from src.capabilities import capabilities_for
 
 router = APIRouter(prefix="/api/me", tags=["account"])
 
@@ -23,6 +24,8 @@ class MeResponse(BaseModel):
     role: str
     terms_version: str
     terms_accepted: bool
+    # Which features this user has: finance, notes, todos, calendar.
+    capabilities: dict[str, bool]
 
 
 class AcceptTermsRequest(BaseModel):
@@ -37,6 +40,7 @@ def me_response(user: User) -> MeResponse:
         role=user.role,
         terms_version=TERMS_VERSION,
         terms_accepted=user.terms_version == TERMS_VERSION,
+        capabilities=capabilities_for(user).as_dict(),
     )
 
 

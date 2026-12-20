@@ -6,6 +6,7 @@ from typing import Optional
 from langchain_core.tools import tool
 import re
 from src.retrieval.search_notes import search_notes as _search_notes_impl
+from src.capabilities import owner_only_refusal
 from src.retrieval.vault_manifest import (
     VaultManifestError,
     load_and_validate_vault_manifest,
@@ -31,6 +32,8 @@ def list_vault_structure() -> str:
     Call this tool at most once per user request. Reuse its result.
     Do not use its descriptions as evidence about note content.
     """
+    if refusal := owner_only_refusal():
+        return refusal
 
     try:
         manifest = load_and_validate_vault_manifest(VAULT_ROOT)
@@ -110,6 +113,9 @@ def search_notes(query: str, scope_path: Optional[str] = None) -> str:
     Optionally restrict the search to an exact folder or file scope
     returned by list_vault_structure.
     """
+    if refusal := owner_only_refusal():
+        return refusal
+
     where = None
     if scope_path is not None:
         try:
