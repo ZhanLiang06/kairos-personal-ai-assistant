@@ -289,6 +289,55 @@ body,
   height: 100%;
 }
 
+/* On phones 100% is the viewport with the browser bars hidden, so the
+   composer sat under the address bar. dvh follows the bars. */
+@supports (height: 100dvh) {
+  #root {
+    height: 100dvh;
+  }
+}
+
+/* Phone browsers -------------------------------------------------------- */
+
+/* iOS Safari zooms the whole page into any field whose text is under 16px,
+   and does not zoom back out. 16px on touch screens stops it without
+   disabling pinch-zoom. !important because the fields set their size with
+   utility classes, and font-size-adjust is dropped so the used size is the
+   16px Safari checks. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea,
+  .control,
+  .field-touch {
+    font-size: 16px !important;
+    font-size-adjust: none !important;
+  }
+}
+
+/* Clear of the notch and the home indicator. `viewport-fit=cover` lets the
+   page run under both; these put the furniture back inside. */
+.safe-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.fab--safe {
+  bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 0.75rem));
+}
+
+/* Taps should not flash grey or wait out a double-tap zoom. */
+a,
+button,
+select,
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
   margin: 0;
   background: var(--bg);

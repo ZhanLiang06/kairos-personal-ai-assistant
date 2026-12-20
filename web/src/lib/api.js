@@ -35,10 +35,19 @@ export class ApiError extends Error {
   }
 }
 
+// Tags every request with this tab, so the live-update stream can tell this
+// tab apart from the user's other devices (src/api/live.py). Kept here rather
+// than imported from live.js, which imports this module.
+export const CLIENT_ID =
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: "include",
-    headers: options.body ? { "Content-Type": "application/json" } : undefined,
+    headers: {
+      "X-Kairos-Client": CLIENT_ID,
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
     ...options,
   });
 
@@ -136,7 +145,7 @@ export async function streamChat({ message, conversationId, images = [], signal,
   const response = await fetch(`${API_BASE_URL}/chat/stream`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Kairos-Client": CLIENT_ID },
     body: JSON.stringify({ message, conversation_id: conversationId ?? null, images }),
     signal,
   });

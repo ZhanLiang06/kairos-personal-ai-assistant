@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getOverview, getToday, listTransactions } from "./api.js";
 import { displayMinor, monthKey } from "./format.js";
+import { useLiveUpdates } from "./live.js";
 
 /**
  * The landing tiles and the retracted header rail read the same two sources,
@@ -17,6 +18,9 @@ export function useContextData() {
   // disconnected.
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((value) => value + 1), []);
+
+  // A purchase recorded or an event booked on another device.
+  useLiveUpdates(["finance", "calendar"], reload);
 
   useEffect(() => {
     let live = true;

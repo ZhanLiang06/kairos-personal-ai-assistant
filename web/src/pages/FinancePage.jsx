@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import TransactionDialog from "../components/TransactionDialog.jsx";
 import { useToast } from "../components/Toast.jsx";
+import { useLiveUpdates } from "../lib/live.js";
 import {
   createCategory,
   explainPeriod,
@@ -423,11 +424,20 @@ function Goal({ goal, summary, month, onChanged }) {
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
 
+  // Keyed on the saved values, not the object: every refresh (including one
+  // from another device) brings a new object, and resetting on that would
+  // wipe whatever is being typed here.
+  const savedKey = JSON.stringify([
+    goal?.target_income?.decimal,
+    goal?.target_savings?.decimal,
+    goal?.notes,
+  ]);
   useEffect(() => {
     setIncome(goal?.target_income?.decimal ?? "");
     setSavings(goal?.target_savings?.decimal ?? "");
     setNotes(goal?.notes ?? "");
-  }, [goal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey]);
 
   async function save(event) {
     event.preventDefault();
@@ -695,7 +705,9 @@ function TransactionList({
       title="transactions"
       note={
         rows.length > 0
-          ? `${rows.length} shown · hover a row to edit or delete it`
+          ? `${rows.length} shown · ${
+              window.matchMedia("(hover: hover)").matches ? "hover" : "tap edit on"
+            } a row to edit or delete it`
           : undefined
       }
       tick="var(--line-strong)"
@@ -805,7 +817,11 @@ export default function FinancePage({ theme }) {
   const [explaining, setExplaining] = useState(false);
 
   const [version, setVersion] = useState(0);
+  const shownQuery = useRef(null);
   const refresh = useCallback(() => setVersion((value) => value + 1), []);
+
+  // Recorded on the phone, shown on the laptop's dashboard (and the reverse).
+  useLiveUpdates(["finance"], refresh);
 
   const toast = useToast();
   // One dialog serves both kinds of deletion. It holds the copy and the action,
@@ -912,7 +928,11 @@ export default function FinancePage({ theme }) {
 
   useEffect(() => {
     let live = true;
-    setTableLoading(true);
+    // A refresh of the same view (an edit here or on another device) swaps the
+    // rows in place. Only a new month, filter or search shows the loading state.
+    const query = `${range.start}|${filter}|${search}`;
+    if (query !== shownQuery.current) setTableLoading(true);
+    shownQuery.current = query;
 
     const timer = setTimeout(() => {
       listTransactions({
@@ -1055,7 +1075,7 @@ export default function FinancePage({ theme }) {
           living at the far end of a long page. */}
       <button
         type="button"
-        className="fab fixed bottom-5 right-5 z-40"
+        className="fab fab--safe fixed bottom-5 right-5 z-40"
         onClick={openNew}
       >
         <span className="text-[18px] leading-none">+</span>

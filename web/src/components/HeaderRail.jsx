@@ -29,7 +29,7 @@ export default function HeaderRail({
 }) {
   return (
     <header
-      className="sticky top-0 z-30 flex items-center gap-3 border-b px-3 py-2.5 backdrop-blur sm:px-4"
+      className="safe-top sticky top-0 z-30 flex items-center gap-2 border-b px-3 py-2.5 backdrop-blur sm:gap-3 sm:px-4"
       style={{ borderColor: "var(--line)", background: "var(--scrim)" }}
     >
       <button
@@ -61,7 +61,7 @@ export default function HeaderRail({
         />
         <span className="display text-[17px] uppercase">Kairos</span>
         {theme === "edgerunner" && (
-          <span className="data text-[9px]" style={{ color: "var(--faint)" }} aria-hidden="true">
+          <span className="data hidden text-[9px] sm:inline" style={{ color: "var(--faint)" }} aria-hidden="true">
             カイロス
           </span>
         )}
@@ -90,21 +90,40 @@ export default function HeaderRail({
       {children}
 
       <div className="ml-auto flex items-center gap-2">
-        <div className="seg" role="group" aria-label="Visual theme">
-          {THEMES.map((option) => {
-            const active = option.id === theme;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => setTheme(option.id)}
-                aria-pressed={active}
-              >
-                <span className="hidden sm:inline">{option.full}</span>
-                <span className="sm:hidden">{option.short}</span>
-              </button>
-            );
-          })}
+        {/* Three labelled buttons do not fit beside everything else on a
+            phone, so there it is one button that steps through the skins.
+            Both are wrapped because .btn and .seg set their own display,
+            which would beat the hidden utilities. */}
+        <span className="sm:hidden">
+          <button
+            type="button"
+            className="btn btn--sm data"
+            onClick={() => {
+              const index = THEMES.findIndex((option) => option.id === theme);
+              setTheme(THEMES[(index + 1) % THEMES.length].id);
+            }}
+            aria-label={`Theme: ${theme}. Switch to the next theme`}
+          >
+            {THEMES.find((option) => option.id === theme)?.short ?? "TLM"}
+          </button>
+        </span>
+
+        <div className="hidden sm:block">
+          <div className="seg" role="group" aria-label="Visual theme">
+            {THEMES.map((option) => {
+              const active = option.id === theme;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setTheme(option.id)}
+                  aria-pressed={active}
+                >
+                  {option.full}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <button

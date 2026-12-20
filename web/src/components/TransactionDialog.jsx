@@ -201,7 +201,7 @@ export default function TransactionDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="tx-dialog-title"
-        className="panel panel--ticked animate-rise scroll-thin relative max-h-[92vh] w-full max-w-lg overflow-y-auto p-4 sm:p-5"
+        className="panel panel--ticked animate-rise scroll-thin safe-bottom relative max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4 sm:p-5"
         style={{
           "--tick": editing ? "var(--pace-fast)" : "var(--accent)",
           boxShadow: "var(--shadow)",

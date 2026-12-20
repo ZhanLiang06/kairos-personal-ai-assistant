@@ -23,6 +23,7 @@ from src.api.attachments import (
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
 from src.api.integrations import router as integrations_router
+from src.api.live import ChangeNotifyMiddleware, notify, router as live_router
 from src.auth.middleware import AuthMiddleware
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
@@ -67,7 +68,11 @@ ALLOWED_ORIGINS = [
 app = FastAPI(title="Personal Assistance with AI Agents", description="An API for personal assistance using AI agents.")
 TITLE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="conversation-title")
 
-# Added first, so it sits inside CORS: its 401 and 403 answers then still
+# Innermost: it needs the user the auth middleware sets, and it announces a
+# write to the user's other devices once the response has gone out.
+app.add_middleware(ChangeNotifyMiddleware)
+
+# Added before CORS, so it sits inside CORS: its 401 and 403 answers then still
 # carry CORS headers and the frontend can read them.
 app.add_middleware(AuthMiddleware)
 
@@ -77,7 +82,8 @@ app.add_middleware(
     allow_credentials=True,
     # PUT and DELETE are needed by the finance dashboard's CRUD calls.
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allow_headers=["Content-Type"],
+    # X-Kairos-Client tags a write with the tab that made it (src/api/live.py).
+    allow_headers=["Content-Type", "X-Kairos-Client"],
 )
 
 # Nothing is created at start-up. The accounts database sets itself up on
@@ -89,6 +95,7 @@ app.include_router(finance_router)
 app.include_router(calendar_router)
 app.include_router(attachment_router)
 app.include_router(integrations_router)
+app.include_router(live_router)
 
 class ChatRequest(BaseModel):
     # An image can be the whole message -- a pasted receipt asks its own
@@ -268,6 +275,8 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 runtime_context=runtime_context,
                 attachments=[attachment.as_dict() for attachment in attachments],
             )
+            # Other devices see the thread, and the question, before the run ends.
+            notify("conversations", conversation_id=conversation_id)
 
             if created_new_conversation:
                 # A plain thread pool starts with an empty context, so the
@@ -317,6 +326,10 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 },)
             add_run_error(conversation_id, str(exc),run_id=latest_run_id)
 
+        # The agent's tools may have recorded a purchase or booked an event,
+        # so every topic is stale, not only the thread.
+        notify("conversations", "finance", "calendar", conversation_id=conversation_id)
+
         if title_future is not None:
             try:
                 title = title_future.result()
@@ -327,6 +340,7 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 )
             else:
                 if title is not None:
+                    notify("conversations", conversation_id=conversation_id)
                     yield _sse_event("status", {
                         "code": "conversation_title_updated",
                         "message": "Conversation title updated",

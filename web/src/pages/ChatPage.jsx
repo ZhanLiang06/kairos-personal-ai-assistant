@@ -5,6 +5,7 @@ import Composer from "../components/Composer.jsx";
 import Message from "../components/Message.jsx";
 import RunTrace from "../components/RunTrace.jsx";
 import { attachmentUrl, getConversation, streamChat } from "../lib/api.js";
+import { useLiveUpdates } from "../lib/live.js";
 import {
   filesToAttachments,
   releaseAttachments,
@@ -113,6 +114,28 @@ export default function ChatPage({
       live = false;
     };
   }, [conversationId]);
+
+  // The open thread moved on another device: a message sent from the phone
+  // shows up on the laptop, and the reply after it. Not while this tab is
+  // running its own turn, which would be overwritten mid-stream. Reloading
+  // from history drops this tab's live step timings, so only a change to
+  // this thread triggers it.
+  useLiveUpdates(["conversations"], (change) => {
+    if (!conversationId || running) return;
+    if (!change.catchUp && change.conversation_id !== conversationId) return;
+
+    getConversation(conversationId)
+      .then((detail) => {
+        const next = turnsFromHistory(detail.events);
+        setTurns((current) =>
+          change.catchUp && next.length === current.length ? current : next,
+        );
+      })
+      .catch((failure) => {
+        // Deleted on the other device: fall back to a fresh thread.
+        if (failure.status === 404) setConversationId(null);
+      });
+  });
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -376,7 +399,7 @@ export default function ChatPage({
 
       {started && (
         <div
-          className="relative z-20 border-t px-4 py-3"
+          className="safe-bottom relative z-20 border-t px-3 py-3 sm:px-4"
           style={{ borderColor: "var(--line)", background: "var(--scrim)" }}
         >
           <div className="mx-auto w-full max-w-3xl">

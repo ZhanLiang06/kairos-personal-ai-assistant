@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { FILE_PICKER_ACCEPT } from "../lib/attachments.js";
 
+// On a phone the on-screen keyboard has no Shift+Enter, so Enter has to be the
+// newline and the send button the way to send. "No fine pointer" is the test,
+// not screen width: a small laptop window still has a keyboard.
+const touchKeyboard = () =>
+  typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches &&
+  !window.matchMedia("(any-pointer: fine)").matches;
+
 export default function Composer({
   value,
   onChange,
@@ -38,7 +45,9 @@ export default function Composer({
   }, [autoFocus]);
 
   function handleKeyDown(event) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    // isComposing: Enter that confirms an IME candidate (pinyin, kana) is not
+    // a send.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !touchKeyboard()) {
       event.preventDefault();
       onSubmit();
     }
@@ -158,7 +167,8 @@ export default function Composer({
                 : "ask kairos…"
           }
           aria-label="Message"
-          className="scroll-thin flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none"
+          enterKeyHint="enter"
+          className="field-touch scroll-thin flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none"
           style={{ color: "var(--text)" }}
         />
 

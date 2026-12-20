@@ -183,6 +183,20 @@ Then open `http://localhost:5173`. Vite proxies `/api`, `/chat`,
 `/finance` is deliberately not proxied — it is a page route, while the finance
 JSON lives under `/api/finance`.
 
+## Live updates between devices
+
+Each open tab keeps one `GET /api/events` stream (server-sent events). After any
+write (a transaction, a budget, a renamed thread, a chat run) the API tells the
+user's other tabs which topic changed, and they refetch it. A heartbeat goes out
+every 20 seconds so Cloudflare does not close the idle stream. Tabs also
+refetch when they come back into view, which covers phones that drop the
+stream in the background.
+
+The change bus lives in the API process's memory (`src/api/live.py`), so run
+uvicorn as **one worker**. More than one worker would need a shared broker such
+as Redis pub/sub instead. The CORS config allows the `X-Kairos-Client` header,
+which marks the tab that made a write.
+
 To check the production bundle locally:
 
 ```powershell

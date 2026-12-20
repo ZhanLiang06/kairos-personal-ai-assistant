@@ -9,6 +9,7 @@ import ChatPage from "./pages/ChatPage.jsx";
 import FinancePage from "./pages/FinancePage.jsx";
 import { deleteConversation, disconnectCalendar, listConversations } from "./lib/api.js";
 import { useContextData } from "./lib/useContextData.js";
+import { useLiveUpdates } from "./lib/live.js";
 
 // What Google's consent screen sends back as ?calendar=..., and what to say.
 const CALENDAR_OUTCOMES = {
@@ -65,6 +66,13 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
   }, []);
 
   useEffect(refreshThreads, [refreshThreads]);
+
+  // A thread started, renamed or deleted on another device.
+  useLiveUpdates(["conversations"], refreshThreads);
+  // Calendar connected or disconnected elsewhere: the account says which.
+  useLiveUpdates(["calendar"], (change) => {
+    if (!change.catchUp) refreshMe();
+  });
 
   const openThread = useCallback(
     (id) => {
