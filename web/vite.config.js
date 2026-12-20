@@ -6,6 +6,10 @@ import tailwindcss from "@tailwindcss/vite";
 // because the finance API lives under "/api/finance".
 const apiPaths = ["/api", "/chat", "/conversations", "/health"];
 
+// KAIROS_API_PROXY points the dev server at a second backend, for trying a
+// branch without stopping the one already running on :8000.
+const apiTarget = process.env.KAIROS_API_PROXY ?? "http://127.0.0.1:8000";
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
@@ -13,7 +17,7 @@ export default defineConfig({
     proxy: Object.fromEntries(
       apiPaths.map((path) => [
         path,
-        { target: "http://127.0.0.1:8000", changeOrigin: true },
+        { target: apiTarget, changeOrigin: true },
       ]),
     ),
   },

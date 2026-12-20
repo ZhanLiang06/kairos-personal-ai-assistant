@@ -1,3 +1,4 @@
+import AccountMenu from "./AccountMenu.jsx";
 import { ContextRail } from "./ContextStrip.jsx";
 import { routeLinkProps } from "../lib/router.js";
 
@@ -21,6 +22,8 @@ export default function HeaderRail({
   navigate,
   onOpenThreads,
   onNewThread,
+  me,
+  onDisconnectCalendar,
   children,
 }) {
   return (
@@ -111,6 +114,8 @@ export default function HeaderRail({
         >
           {mode === "dark" ? "☾" : "☀"}
         </button>
+
+        {me && <AccountMenu me={me} navigate={navigate} onDisconnectCalendar={onDisconnectCalendar} />}
       </div>
     </header>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getOverview, getToday, listTransactions } from "./api.js";
 import { displayMinor, monthKey } from "./format.js";
 
@@ -13,9 +13,14 @@ export function useContextData() {
   const [overview, setOverview] = useState(null);
   const [overviewError, setOverviewError] = useState(false);
   const [weekSpend, setWeekSpend] = useState(null);
+  // Bumped to fetch everything again, after the calendar is connected or
+  // disconnected.
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((value) => value + 1), []);
 
   useEffect(() => {
     let live = true;
+    setTodayError(false);
 
     getToday()
       .then((data) => live && setToday(data))
@@ -47,7 +52,7 @@ export function useContextData() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [version]);
 
-  return { today, todayError, overview, overviewError, weekSpend };
+  return { today, todayError, overview, overviewError, weekSpend, reload };
 }

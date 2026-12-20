@@ -1,4 +1,8 @@
+import { useState } from "react";
+
+import { startCalendarConnect } from "../lib/api.js";
 import { display, displayMinor, minor, monthProgress, ratio } from "../lib/format.js";
+import { useToast } from "./Toast.jsx";
 import { routeLinkProps } from "../lib/router.js";
 
 /**
@@ -25,6 +29,36 @@ function Empty({ children }) {
   );
 }
 
+/**
+ * Sends the whole page to Google's consent screen. It cannot run inside a
+ * fetch: the user has to see Google's page and click Allow. Google then sends
+ * the browser back to Kairos with ?calendar=connected.
+ */
+function ConnectCalendar() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const { url } = await startCalendarConnect();
+      window.location.assign(url);
+    } catch (failure) {
+      toast.show({ message: `Couldn't start the connection: ${failure.message}`, tone: "bad" });
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <Empty>No calendar connected. Connect your Google Calendar to see today here and let me manage events.</Empty>
+      <button type="button" className="btn btn--sm mt-3" onClick={connect} disabled={busy}>
+        {busy ? "opening google…" : "connect google calendar"}
+      </button>
+    </div>
+  );
+}
+
 function ScheduleTile({ today, error, theme }) {
   const now = minutesNow();
   const events = today?.events ?? [];
@@ -45,6 +79,8 @@ function ScheduleTile({ today, error, theme }) {
         <Empty>Calendar didn&rsquo;t load. Ask me to check it instead.</Empty>
       ) : !today ? (
         <Empty>Reading your calendar…</Empty>
+      ) : today.connected === false ? (
+        <ConnectCalendar />
       ) : events.length === 0 ? (
         <Empty>Nothing scheduled. The day is yours.</Empty>
       ) : (

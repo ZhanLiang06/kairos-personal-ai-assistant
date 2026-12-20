@@ -13,11 +13,13 @@ import {
 import { greeting, longDate } from "../lib/format.js";
 import { stepsFromEvents, stepsFromHistory } from "../lib/trace.js";
 
+// Each opener needs its feature: a member without the owner's vault gets no
+// notes or todos chip, and no calendar chip until they connect one.
 const OPENERS = [
-  { label: "notes", prompt: "What did I write about the Goreal internship?" },
-  { label: "todos", prompt: "What's left on my todo list today?" },
-  { label: "calendar", prompt: "What does my week look like?" },
-  { label: "spending", prompt: "Where did my money go this week?" },
+  { label: "notes", needs: "notes", prompt: "What did I write about the Goreal internship?" },
+  { label: "todos", needs: "todos", prompt: "What's left on my todo list today?" },
+  { label: "calendar", needs: "calendar", prompt: "What does my week look like?" },
+  { label: "spending", needs: "finance", prompt: "Where did my money go this week?" },
 ];
 
 /** Rebuild displayable turns from stored conversation events. */
@@ -67,7 +69,9 @@ export default function ChatPage({
   setConversationId,
   onThreadsChanged,
   context,
+  me,
 }) {
+  const openers = OPENERS.filter((opener) => me?.capabilities?.[opener.needs]);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState([]);
   const [turns, setTurns] = useState([]);
@@ -313,7 +317,7 @@ export default function ChatPage({
 
               <div className="animate-rise" style={{ animationDelay: "60ms" }}>
                 <p className="label mb-1.5">{longDate()}</p>
-                <h1 className="display text-[34px] sm:text-[44px]">{greeting()}, zhan</h1>
+                <h1 className="display text-[34px] sm:text-[44px]">{greeting()}, {me?.display_name}</h1>
               </div>
 
               <div className="animate-rise" style={{ animationDelay: "120ms" }}>
@@ -336,7 +340,7 @@ export default function ChatPage({
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {OPENERS.map((opener) => (
+                  {openers.map((opener) => (
                     <button
                       key={opener.label}
                       type="button"

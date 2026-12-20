@@ -13,7 +13,7 @@ export const API_BASE_URL = LOCAL_HOSTS.has(window.location.hostname)
   ? ""
   : import.meta.env.VITE_API_BASE_URL ?? "https://kairos-api.zhanliang.dev";
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(message, status) {
     super(message);
     this.status = status;
@@ -42,6 +42,22 @@ async function request(path, options = {}) {
 }
 
 const json = (body) => ({ body: JSON.stringify(body) });
+
+/* --- account ------------------------------------------------------------- */
+
+/**
+ * Who is signed in, their role, which features they have, and whether they
+ * have accepted the current terms. Fails with 401 (no sign-in) or 403
+ * "not_invited" before there is an account to describe.
+ */
+export const getMe = () => request("/api/me");
+export const acceptTerms = (version) => request("/api/me/terms", { method: "POST", ...json({ version }) });
+
+/* --- google calendar connection ------------------------------------------ */
+
+/** Google's consent URL. The caller sends the whole page there. */
+export const startCalendarConnect = () => request("/api/integrations/google/start");
+export const disconnectCalendar = () => request("/api/integrations/google", { method: "DELETE" });
 
 /* --- conversations ------------------------------------------------------- */
 
