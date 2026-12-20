@@ -13,7 +13,7 @@ function read(key, fallback) {
 
 /**
  * Owns the two independent axes of the skin: which world (telemetry /
- * edgerunner) and which mode (light / dark). Both live on <html> so CSS can
+ * edgerunner / pink) and which mode (light / dark). Both live on <html> so CSS can
  * key off them and the pre-paint script in index.html can restore them.
  */
 export function useTheme() {
