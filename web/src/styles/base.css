@@ -11,6 +11,8 @@
                 Colour is semantic: it encodes pace, never decoration.
    edgerunner - Trigger-studio Night City. Violet-black, hot magenta and
                 cyan, cel-flat panels with cut corners.
+   pink       - Telemetry's type and layout in a rose palette, with softly
+                rounded panels and controls.
    ========================================================================== */
 
 /* --- telemetry / dark (default) ------------------------------------------ */
@@ -122,6 +124,60 @@
   --scrim: rgb(233 228 242 / 0.8);
 }
 
+/* --- pink / dark --------------------------------------------------------- */
+[data-theme="pink"][data-mode="dark"] {
+  --bg: #140a10;
+  --bg-alt: #1a0d15;
+  --surface: #22111b;
+  --surface-2: #2c1623;
+  --surface-hover: #381c2d;
+  --line: #4a2439;
+  --line-strong: #6e3756;
+  --text: #fff0f6;
+  --muted: #c99bb2;
+  --faint: #b0849b;
+
+  --accent: #ff7eb6;
+  --accent-ink: #2a0716;
+  --accent-soft: #4a1430;
+
+  --pace-fast: #ff7eb6;
+  --pace-good: #5fe0a8;
+  --pace-warn: #ffc857;
+  --pace-over: #ff5a5f;
+
+  --focus: #ffc2dc;
+  --shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  --scrim: rgb(20 10 16 / 0.78);
+}
+
+/* --- pink / light -------------------------------------------------------- */
+[data-theme="pink"][data-mode="light"] {
+  --bg: #fbe9f1;
+  --bg-alt: #f7dfea;
+  --surface: #ffffff;
+  --surface-2: #fff5f9;
+  --surface-hover: #fde8f1;
+  --line: #f1cbdc;
+  --line-strong: #dc95b6;
+  --text: #2a0b1b;
+  --muted: #7a4560;
+  --faint: #8a5670;
+
+  --accent: #d6246e;
+  --accent-ink: #ffffff;
+  --accent-soft: #ffe0ed;
+
+  --pace-fast: #d6246e;
+  --pace-good: #0d7d52;
+  --pace-warn: #9a6a00;
+  --pace-over: #c8102e;
+
+  --focus: #a0105a;
+  --shadow: 0 20px 44px rgb(120 20 70 / 0.12);
+  --scrim: rgb(251 233 241 / 0.8);
+}
+
 /* --- metrics shared by both skins ----------------------------------------
    A theme switch changes the type families, and different families have
    different x-heights, cap-heights and advance widths. Left alone, that moves
@@ -151,7 +207,8 @@
 }
 
 /* --- per-theme typography and furniture ---------------------------------- */
-[data-theme="telemetry"] {
+[data-theme="telemetry"],
+[data-theme="pink"] {
   --font-display: "Archivo Variable", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", system-ui, sans-serif;
   --font-data: "IBM Plex Mono", ui-monospace, monospace;
@@ -163,6 +220,11 @@
   --panel-clip: none;
   --radius: 0px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Pink shares telemetry's faces and metrics; only the corners soften. */
+[data-theme="pink"] {
+  --radius: 10px;
 }
 
 [data-theme="edgerunner"] {
@@ -318,7 +380,8 @@ body {
 }
 
 /* Telemetry marks its panels with a leading pace tick instead. */
-[data-theme="telemetry"] .panel--ticked::before {
+[data-theme="telemetry"] .panel--ticked::before,
+[data-theme="pink"] .panel--ticked::before {
   content: "";
   position: absolute;
   inset: -1px auto -1px -1px;
@@ -340,6 +403,38 @@ body {
     color-mix(in srgb, var(--accent) 8%, transparent),
     transparent 60%
   );
+}
+
+[data-theme="pink"] .atmosphere {
+  background:
+    radial-gradient(
+      110% 70% at 85% -10%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      90% 60% at 0% 110%,
+      color-mix(in srgb, var(--accent) 7%, transparent),
+      transparent 55%
+    );
+}
+
+/* Rounded corners for pink. A radius never changes a box's metrics, so this
+   holds the no-relayout rule the other skins follow. The pace tick rounds
+   with the panel's left edge. */
+[data-theme="pink"] .panel,
+[data-theme="pink"] .btn,
+[data-theme="pink"] .fab,
+[data-theme="pink"] .seg {
+  border-radius: var(--radius);
+}
+
+[data-theme="pink"] .panel--ticked::before {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+[data-theme="pink"] .seg > * {
+  border-radius: calc(var(--radius) - 3px);
 }
 
 [data-theme="edgerunner"] .atmosphere {

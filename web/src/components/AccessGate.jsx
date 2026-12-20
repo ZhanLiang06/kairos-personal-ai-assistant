@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { acceptTerms } from "../lib/api.js";
+import { acceptTerms, signOutUrl } from "../lib/api.js";
 import { routeLinkProps } from "../lib/router.js";
 import { TermsText } from "../pages/TermsPage.jsx";
 
@@ -44,8 +44,13 @@ export function AccountStatusScreen({ status, onRetry }) {
       <Card label="access" title="You’re not invited yet">
         <Note>
           Kairos is invite-only. You&rsquo;re signed in, but this account doesn&rsquo;t have an
-          invite. Ask the owner to add you.
+          invite. Ask the owner to add you, or sign out and use another email.
         </Note>
+        {signOutUrl() && (
+          <a href={signOutUrl()} className="btn btn--accent mt-4">
+            sign out
+          </a>
+        )}
       </Card>
     );
   }

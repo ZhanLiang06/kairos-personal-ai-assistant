@@ -13,6 +13,21 @@ export const API_BASE_URL = LOCAL_HOSTS.has(window.location.hostname)
   ? ""
   : import.meta.env.VITE_API_BASE_URL ?? "https://kairos-api.zhanliang.dev";
 
+/**
+ * Where "sign out" goes, or null when there is nothing to sign out of.
+ *
+ * Kairos keeps no session of its own: signing in is Cloudflare Access. Its
+ * logout path on this domain ends the Access session for every Kairos
+ * hostname (the API's tokens stop working within half a minute), clears this
+ * domain's cookie, and then returns here, where Access asks for a login.
+ * On localhost there is no Cloudflare in front, so there is no sign-out.
+ */
+export function signOutUrl() {
+  if (LOCAL_HOSTS.has(window.location.hostname)) return null;
+  const home = `${window.location.origin}/`;
+  return `${window.location.origin}/cdn-cgi/access/logout?returnTo=${encodeURIComponent(home)}`;
+}
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);

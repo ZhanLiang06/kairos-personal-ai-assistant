@@ -5,6 +5,7 @@ import { routeLinkProps } from "../lib/router.js";
 const THEMES = [
   { id: "telemetry", short: "TLM", full: "telemetry" },
   { id: "edgerunner", short: "EDG", full: "edgerunner" },
+  { id: "pink", short: "PNK", full: "pink" },
 ];
 
 const SECTIONS = [

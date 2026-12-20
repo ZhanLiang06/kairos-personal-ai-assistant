@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { signOutUrl } from "../lib/api.js";
 import { routeLinkProps } from "../lib/router.js";
 
 /**
@@ -77,7 +78,10 @@ export default function AccountMenu({ me, navigate, onDisconnectCalendar }) {
             </div>
           </div>
 
-          <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+          <div
+            className="mt-3 flex items-center justify-between gap-2 border-t pt-3"
+            style={{ borderColor: "var(--line)" }}
+          >
             <a
               {...routeLinkProps("/terms", navigate)}
               className="data text-[11px]"
@@ -86,6 +90,11 @@ export default function AccountMenu({ me, navigate, onDisconnectCalendar }) {
             >
               terms of use
             </a>
+            {signOutUrl() && (
+              <a href={signOutUrl()} className="btn btn--sm">
+                sign out
+              </a>
+            )}
           </div>
         </div>
       )}
