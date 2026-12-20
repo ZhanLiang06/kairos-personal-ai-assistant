@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 
+from src.api.account import router as account_router
 from src.api.attachments import (
     AttachmentError,
     ChatImage,
@@ -20,6 +21,8 @@ from src.api.attachments import (
 )
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
+from src.auth.middleware import AuthMiddleware
+from src.auth.users import init_app_db
 from src.db.finance_sqlite import init_finance_db
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
@@ -65,6 +68,10 @@ ALLOWED_ORIGINS = [
 app = FastAPI(title="Personal Assistance with AI Agents", description="An API for personal assistance using AI agents.")
 TITLE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="conversation-title")
 
+# Added first, so it sits inside CORS: its 401 and 403 answers then still
+# carry CORS headers and the frontend can read them.
+app.add_middleware(AuthMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -74,12 +81,14 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+init_app_db()
 init_conversation_db()
 
 # Creates the finance schema on a fresh machine and applies any pending
 # migration on an existing one. Idempotent, so it is safe on every boot.
 init_finance_db()
 
+app.include_router(account_router)
 app.include_router(finance_router)
 app.include_router(calendar_router)
 app.include_router(attachment_router)
