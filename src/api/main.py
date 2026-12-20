@@ -1,5 +1,6 @@
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from pathlib import Path
 from typing import Any
 from rich import print as rprint
@@ -22,8 +23,6 @@ from src.api.attachments import (
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
 from src.auth.middleware import AuthMiddleware
-from src.auth.users import init_app_db
-from src.db.finance_sqlite import init_finance_db
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
 from src.llm.image_digest import describe_attachments
@@ -37,7 +36,6 @@ from src.db.conver_sqlite import (
     add_user_message,
     create_conversation,
     get_conversation,
-    init_conversation_db,
     delete_conversation,
     add_run_error,
     get_conversation_attachment_ids,
@@ -81,12 +79,9 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-init_app_db()
-init_conversation_db()
-
-# Creates the finance schema on a fresh machine and applies any pending
-# migration on an existing one. Idempotent, so it is safe on every boot.
-init_finance_db()
+# Nothing is created at start-up. The accounts database sets itself up on
+# first use (src/auth/users.py), and each user's finance and conversation
+# databases on that user's first request (src/userspace.py).
 
 app.include_router(account_router)
 app.include_router(finance_router)
@@ -273,7 +268,11 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
             )
 
             if created_new_conversation:
+                # A plain thread pool starts with an empty context, so the
+                # title would be written with no user set. copy_context()
+                # carries this request's user across.
                 title_future = TITLE_EXECUTOR.submit(
+                    copy_context().run,
                     _generate_and_store_conversation_title,
                     conversation_id,
                     _title_seed(request.message, attachments),

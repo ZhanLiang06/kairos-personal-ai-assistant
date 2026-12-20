@@ -9,11 +9,38 @@ the schema, so a failing test can never corrupt real financial history.
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import FINANCE_DB_PATH, init_finance_db, use_finance_db
+from src.db.finance_sqlite import LEGACY_FINANCE_DB_PATH, init_finance_db, use_finance_db
+
+
+def _real_owner_ledger() -> Path:
+    """
+    Where the owner's real ledger is: in their user folder once the data has
+    been migrated, at the old shared path before that.
+
+    Reads the accounts database read-only, so finding the file never creates
+    or changes anything under `data/`.
+    """
+    app_db = LEGACY_FINANCE_DB_PATH.parent / "app.sqlite3"
+    if app_db.exists():
+        connection = sqlite3.connect(f"{app_db.as_uri()}?mode=ro", uri=True)
+        try:
+            row = connection.execute(
+                "SELECT id FROM users WHERE role = 'owner' ORDER BY created_at LIMIT 1"
+            ).fetchone()
+        except sqlite3.OperationalError:
+            row = None
+        finally:
+            connection.close()
+
+        if row is not None:
+            return LEGACY_FINANCE_DB_PATH.parent / "users" / row[0] / "finance.sqlite3"
+
+    return LEGACY_FINANCE_DB_PATH
 
 
 @pytest.fixture(scope="session")
@@ -24,10 +51,11 @@ def live_finance_db_path() -> Path:
     Only for reading. A fresh clone of the repository has no `data/`
     directory, and those tests should skip rather than fail.
     """
-    if not FINANCE_DB_PATH.exists():
-        pytest.skip(f"No finance database at {FINANCE_DB_PATH}")
+    path = _real_owner_ledger()
+    if not path.exists():
+        pytest.skip(f"No finance database at {path}")
 
-    return FINANCE_DB_PATH
+    return path
 
 
 @pytest.fixture
@@ -37,6 +65,24 @@ def imported_db(live_finance_db_path: Path, tmp_path: Path) -> Path:
     shutil.copyfile(live_finance_db_path, destination)
 
     return destination
+
+
+@pytest.fixture
+def signed_in_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """
+    A throwaway account, set as the current user, with all data under `tmp_path`.
+
+    For tests of code that reads `current_scope()` directly, without going
+    through the HTTP layer.
+    """
+    from src.auth.context import acting_as
+    from src.auth.users import create_user, init_app_db
+
+    monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path))
+    init_app_db()
+
+    with acting_as(create_user("tester@example.com", "member")) as user:
+        yield user
 
 
 @pytest.fixture

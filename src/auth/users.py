@@ -22,7 +22,7 @@ from typing import Literal
 from uuid import uuid4
 
 from src.auth.identity import Identity
-from src.userspace import data_root
+from src.paths import data_root
 
 Role = Literal["owner", "member"]
 
@@ -59,17 +59,29 @@ def normalise_email(email: str) -> str:
     return email.strip().lower()
 
 
-@contextmanager
-def app_db() -> Iterator[sqlite3.Connection]:
-    """A transaction on the accounts database: committed, or rolled back on error."""
-    path = app_db_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
+# Accounts databases whose tables are known to exist, so the schema is
+# created on first use rather than at import time. Importing the app then
+# never creates a file, which keeps the tests away from the real data/.
+_initialised: set[Path] = set()
 
+
+def _open(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=5.0)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 5000")
+    return connection
 
+
+@contextmanager
+def app_db() -> Iterator[sqlite3.Connection]:
+    """A transaction on the accounts database: committed, or rolled back on error."""
+    path = app_db_path()
+    if path not in _initialised:
+        init_app_db()
+
+    connection = _open(path)
     try:
         with connection:
             yield connection
@@ -78,47 +90,55 @@ def app_db() -> Iterator[sqlite3.Connection]:
 
 
 def init_app_db() -> None:
-    with app_db() as connection:
-        connection.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY,
-                email TEXT NOT NULL UNIQUE,
-                display_name TEXT NOT NULL,
-                role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
-                created_at TEXT NOT NULL,
-                disabled_at TEXT,
-                terms_version TEXT,
-                terms_accepted_at TEXT
-            );
+    """Create the accounts tables. Safe to run any number of times."""
+    path = app_db_path()
+    connection = _open(path)
+    try:
+        with connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    email TEXT NOT NULL UNIQUE,
+                    display_name TEXT NOT NULL,
+                    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
+                    created_at TEXT NOT NULL,
+                    disabled_at TEXT,
+                    terms_version TEXT,
+                    terms_accepted_at TEXT
+                );
 
-            -- A login method that points at an account. Cloudflare Access
-            -- today; Kairos's own sign-in later, as another provider.
-            CREATE TABLE IF NOT EXISTS identities (
-                provider TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                created_at TEXT NOT NULL,
-                PRIMARY KEY (provider, subject)
-            );
+                -- A login method that points at an account. Cloudflare Access
+                -- today; Kairos's own sign-in later, as another provider.
+                CREATE TABLE IF NOT EXISTS identities (
+                    provider TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (provider, subject)
+                );
 
-            CREATE TABLE IF NOT EXISTS invites (
-                email TEXT PRIMARY KEY,
-                invited_at TEXT NOT NULL,
-                accepted_at TEXT
-            );
+                CREATE TABLE IF NOT EXISTS invites (
+                    email TEXT PRIMARY KEY,
+                    invited_at TEXT NOT NULL,
+                    accepted_at TEXT
+                );
 
-            -- One row per Google Calendar connection in progress, deleted when
-            -- Google sends the user back.
-            CREATE TABLE IF NOT EXISTS oauth_states (
-                state TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                provider TEXT NOT NULL,
-                code_verifier TEXT NOT NULL,
-                expires_at TEXT NOT NULL
-            );
-            """
-        )
+                -- One row per Google Calendar connection in progress, deleted when
+                -- Google sends the user back.
+                CREATE TABLE IF NOT EXISTS oauth_states (
+                    state TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    provider TEXT NOT NULL,
+                    code_verifier TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+                """
+            )
+    finally:
+        connection.close()
+
+    _initialised.add(path)
 
 
 def _user(row: sqlite3.Row | None) -> User | None:

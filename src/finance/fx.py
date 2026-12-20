@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from src.db.finance_sqlite import FINANCE_DB_PATH, FX_RATE_SCALE, finance_db
+from src.db.finance_sqlite import FX_RATE_SCALE, finance_db
 from src.finance.money import scale_rate, to_decimal
 
 

@@ -29,7 +29,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-from src.db.finance_sqlite import FINANCE_DB_PATH, finance_db
+from src.db.finance_sqlite import finance_db
 from src.finance.fx import BASE_CURRENCY
 from src.finance.money import format_minor_units
 

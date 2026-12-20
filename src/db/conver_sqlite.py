@@ -7,7 +7,10 @@ from typing import Any, Literal
 from uuid import uuid4
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DB_PATH = BASE_DIR / "data" / "conversations.sqlite3"
+
+# Where every thread lived before Kairos had accounts. Only the migration
+# script reads it now; each user's threads are in their own folder.
+LEGACY_DB_PATH = BASE_DIR / "data" / "conversations.sqlite3"
 
 ConversationEventType = Literal[
     "user_message",
@@ -60,15 +63,21 @@ def utc_now() -> str:
     """Returns the current UTC time as an ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
-def connect() -> sqlite3.Connection:
-    """Connects to the SQLite database, creating it if it doesn't exist."""
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+def connect(db_path: Path | None = None) -> sqlite3.Connection:
+    """Open a conversations database: the calling user's, unless one is named."""
+    if db_path is None:
+        # Imported here because userspace sets up this module's database.
+        from src.userspace import current_scope
+
+        db_path = current_scope().conversations_db
+
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
-def init_conversation_db() -> None:
-    with connect() as connection:
+def init_conversation_db(db_path: Path) -> None:
+    with connect(db_path) as connection:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS conversations (

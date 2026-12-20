@@ -33,12 +33,17 @@ from pydantic import BaseModel, Field
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 
+from src.userspace import current_scope
+
 # iOS hands over the original HEIC for photos picked from the library, so
 # without this every iPhone paste fails as an unreadable image.
 register_heif_opener()
 
-BASE_DIR = Path(__file__).resolve().parents[2]
-ATTACHMENT_DIR = BASE_DIR / "data" / "attachments"
+
+def attachment_dir() -> Path:
+    """The calling user's image folder. Another user's ids are simply not in it."""
+    return current_scope().attachments_dir
+
 
 # What the composer may send. HEIC is accepted because iPhones produce it; it
 # is never stored as HEIC, because normalisation re-encodes everything.
@@ -186,8 +191,9 @@ def save_attachment(data_url: str, filename: str | None = None) -> Attachment:
     mime_type, stored_bytes, width, height = _normalise(raw)
 
     attachment_id = uuid4().hex
-    ATTACHMENT_DIR.mkdir(parents=True, exist_ok=True)
-    path = ATTACHMENT_DIR / f"{attachment_id}{EXTENSION_BY_MIME_TYPE[mime_type]}"
+    folder = attachment_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{attachment_id}{EXTENSION_BY_MIME_TYPE[mime_type]}"
     path.write_bytes(stored_bytes)
 
     return Attachment(
@@ -238,8 +244,9 @@ def attachment_path(attachment_id: str, mime_type: str | None = None) -> Path | 
         else list(EXTENSION_BY_MIME_TYPE.values())
     )
 
+    folder = attachment_dir()
     for extension in extensions:
-        candidate = ATTACHMENT_DIR / f"{attachment_id}{extension}"
+        candidate = folder / f"{attachment_id}{extension}"
         if candidate.is_file():
             return candidate
 

@@ -29,9 +29,8 @@ from src.llm.image_digest import digest_context
 
 
 @pytest.fixture(autouse=True)
-def isolated_attachment_dir(tmp_path, monkeypatch):
-    """Keep stored images out of the real data/attachments folder."""
-    monkeypatch.setattr(attachment_module, "ATTACHMENT_DIR", tmp_path / "attachments")
+def isolated_attachment_dir(signed_in_user):
+    """Store images in a throwaway user's folder, never under the real data/."""
 
 
 def data_url(image: Image.Image, image_format: str = "PNG", **save_options) -> str:
@@ -163,7 +162,8 @@ def test_a_rejected_batch_leaves_nothing_behind():
     with pytest.raises(AttachmentError):
         save_attachments([good, bad])
 
-    stored = list((attachment_module.ATTACHMENT_DIR).glob("*")) if attachment_module.ATTACHMENT_DIR.exists() else []
+    folder = attachment_module.attachment_dir()
+    stored = list(folder.glob("*")) if folder.exists() else []
     assert stored == []
 
 

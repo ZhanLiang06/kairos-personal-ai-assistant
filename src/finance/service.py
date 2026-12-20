@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from src.db.finance_sqlite import FINANCE_DB_PATH, finance_db
+from src.db.finance_sqlite import finance_db
 from src.finance.codes import code_for_table, next_code
 from src.finance.fx import BASE_CURRENCY, normalize_currency, resolve_fx_rate_scaled
 from src.finance.money import convert_to_base_minor, to_minor_units

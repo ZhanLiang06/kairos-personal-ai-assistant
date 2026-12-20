@@ -6,18 +6,29 @@ from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-FINANCE_DB_PATH = BASE_DIR / "data" / "finance.sqlite3"
 
-# Redirects the default database. Resolved at call time rather than
-# baked into function defaults, so a test or a script can point the whole
-# service layer at a throwaway file without threading a path through
-# every call. Only ever set via `use_finance_db`.
+# Where the single shared ledger lived before Kairos had accounts. Only the
+# migration script reads it now; every user's ledger is in their own folder.
+LEGACY_FINANCE_DB_PATH = BASE_DIR / "data" / "finance.sqlite3"
+
+# Points the whole service layer at one file, for tests and scripts, without
+# threading a path through every call. Only ever set via `use_finance_db`.
+#
+# It is a plain module variable, shared by every thread, so the server never
+# sets it. Requests reach their own ledger through `current_scope()`, which
+# reads the per-request user instead.
 _ACTIVE_DB_PATH: Path | None = None
 
 
 def active_db_path() -> Path:
-    """The database used when a caller does not name one."""
-    return _ACTIVE_DB_PATH if _ACTIVE_DB_PATH is not None else FINANCE_DB_PATH
+    """The database used when a caller does not name one: the caller's own ledger."""
+    if _ACTIVE_DB_PATH is not None:
+        return _ACTIVE_DB_PATH
+
+    # Imported here because userspace sets up this module's databases.
+    from src.userspace import current_scope
+
+    return current_scope().finance_db
 
 
 @contextmanager
@@ -479,9 +490,12 @@ def migrate_finance_db(
 
 
 if __name__ == "__main__":
-    init_finance_db()
+    from src.userspace import owner_scope
 
-    print(
-        f"Finance database initialized at {FINANCE_DB_PATH}"
-    )
+    scope = owner_scope()
+    if scope is None:
+        raise SystemExit("The owner has no account yet. Run scripts/migrate_to_multiuser.py first.")
+
+    init_finance_db(scope.finance_db)
+    print(f"Finance database initialized at {scope.finance_db}")
     print(f"Schema version: {get_schema_version()}")

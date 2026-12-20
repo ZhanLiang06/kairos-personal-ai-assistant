@@ -41,7 +41,6 @@ from xml.etree import ElementTree as ET
 
 from src.db.finance_sqlite import (
     FX_RATE_SCALE,
-    FINANCE_DB_PATH,
     finance_db,
     init_finance_db,
 )
@@ -642,11 +641,22 @@ def main() -> None:
     )
     parser.add_argument(
         "--db-path",
-        default=str(FINANCE_DB_PATH),
-        help="Finance database path.",
+        default=None,
+        help="Finance database path. Defaults to the owner's ledger.",
     )
 
     arguments = parser.parse_args()
+
+    if arguments.db_path is None:
+        from dotenv import load_dotenv
+
+        from src.userspace import owner_scope
+
+        load_dotenv()
+        scope = owner_scope()
+        if scope is None:
+            parser.error("the owner has no account yet; pass --db-path or run the migration first")
+        arguments.db_path = str(scope.finance_db)
 
     plan = build_import_plan(parse_source_rows(arguments.xlsx_path))
     print(render_plan_report(plan))
