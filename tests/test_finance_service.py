@@ -696,3 +696,26 @@ def test_goal_rejects_a_negative_target(shop: Path):
 
 def test_get_goal_returns_none_when_unset(shop: Path):
     assert get_goal("2026-05", db_path=shop) is None
+
+
+# --- Empty ledger ---------------------------------------------------
+
+
+def test_first_transaction_on_an_empty_ledger_gets_the_default_account(empty_db: Path):
+    add_category("Food", db_path=empty_db)
+
+    stored = record_transaction(
+        amount="5.00", category="Food", account=ACCOUNT, db_path=empty_db
+    )
+
+    assert stored.account == ACCOUNT
+
+
+def test_default_account_is_not_seeded_once_the_user_has_accounts(empty_db: Path):
+    add_account("Cash", db_path=empty_db)
+    add_category("Food", db_path=empty_db)
+
+    with pytest.raises(FinanceError, match="Available: Cash"):
+        record_transaction(
+            amount="5.00", category="Food", account=ACCOUNT, db_path=empty_db
+        )

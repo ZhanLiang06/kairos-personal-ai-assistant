@@ -287,7 +287,27 @@ def list_subcategories(
 # --- Lookup helpers -------------------------------------------------
 
 
+def _ensure_default_account(connection: sqlite3.Connection) -> None:
+    """
+    Give an empty ledger its default account.
+
+    A new user's ledger starts with no accounts, and nothing in the UI or
+    the agent's tools creates one, so the first transaction would fail.
+    Only an empty table is seeded: once any account exists, deactivated
+    ones included, the user's choices stand.
+    """
+    if connection.execute("SELECT 1 FROM accounts LIMIT 1").fetchone():
+        return
+
+    connection.execute(
+        "INSERT INTO accounts (code, name) VALUES (?, ?)",
+        (next_code(connection, "accounts"), DEFAULT_ACCOUNT),
+    )
+
+
 def _lookup_account_id(connection: sqlite3.Connection, name: str) -> int:
+    _ensure_default_account(connection)
+
     row = connection.execute(
         "SELECT id FROM accounts WHERE name = ? AND is_active = 1",
         (name.strip(),),

@@ -301,7 +301,11 @@ def record_finance_transaction(
             subcategory=subcategory,
             currency=currency,
             direction=direction,
-            account=account or service.DEFAULT_ACCOUNT,
+            account=(
+                account
+                if account and account.strip() not in ("", "-")
+                else service.DEFAULT_ACCOUNT
+            ),
             occurred_at=_parse_moment(occurred_at),
             note=note,
             description=description,
