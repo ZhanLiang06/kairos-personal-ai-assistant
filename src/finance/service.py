@@ -13,6 +13,9 @@ Two rules are enforced here rather than trusted to callers:
 - Categories, subcategories, and accounts must already exist and be
   active. Nothing is auto-created on the write path, so a typo produces
   a clear error instead of silently spawning a near-duplicate category.
+  The one exception is the default account in a ledger that has no
+  accounts at all: a new user's first spend creates it, since there is
+  nothing for a typo to duplicate and no tool that could make it first.
 """
 
 from __future__ import annotations
@@ -299,10 +302,26 @@ def _lookup_account_id(connection: sqlite3.Connection, name: str) -> int:
         ).fetchall()
         raise UnknownAccountError(
             f"Unknown or inactive account {name!r}. "
-            f"Available: {', '.join(item['name'] for item in available) or 'none'}."
+            f"Available: {', '.join(item['name'] for item in available) or 'none'}. "
+            "Omit the account to use the default one."
         )
 
     return int(row["id"])
+
+
+def _ensure_default_account(connection: sqlite3.Connection, name: str) -> None:
+    """Create the default account in a ledger that has no accounts yet."""
+    if name.strip() != DEFAULT_ACCOUNT:
+        return
+
+    existing = connection.execute("SELECT 1 FROM accounts LIMIT 1").fetchone()
+    if existing is not None:
+        return
+
+    connection.execute(
+        "INSERT INTO accounts (code, name) VALUES (?, ?)",
+        (next_code(connection, "accounts"), DEFAULT_ACCOUNT),
+    )
 
 
 def _lookup_category_id(connection: sqlite3.Connection, name: str) -> int:
@@ -563,6 +582,7 @@ def record_transaction(
         )
 
     with finance_db(db_path) as connection:
+        _ensure_default_account(connection, account)
         account_id = _lookup_account_id(connection, account)
         category_id = _lookup_category_id(connection, category)
 

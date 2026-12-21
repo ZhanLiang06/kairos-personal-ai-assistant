@@ -19,6 +19,7 @@ from src.finance.codes import InvalidCodeError
 from src.finance.fx import set_exchange_rate_setting
 from src.finance.service import (
     FinanceError,
+    UnknownAccountError,
     UnknownCategoryError,
     UnknownSubcategoryError,
     add_account,
@@ -32,6 +33,7 @@ from src.finance.service import (
     get_goal,
     get_transaction_by_code,
     list_budgets,
+    list_accounts,
     list_categories,
     list_deleted_transactions,
     list_subcategories,
@@ -696,3 +698,21 @@ def test_goal_rejects_a_negative_target(shop: Path):
 
 def test_get_goal_returns_none_when_unset(shop: Path):
     assert get_goal("2026-05", db_path=shop) is None
+
+
+def test_first_spend_in_an_empty_ledger_creates_the_default_account(empty_db: Path):
+    add_category("Food", db_path=empty_db)
+
+    stored = record_transaction("5.00", "Food", db_path=empty_db)
+
+    assert stored.account == ACCOUNT
+    assert [item.name for item in list_accounts(db_path=empty_db)] == [ACCOUNT]
+
+
+def test_an_empty_ledger_still_rejects_an_invented_account(empty_db: Path):
+    add_category("Food", db_path=empty_db)
+
+    with pytest.raises(UnknownAccountError):
+        record_transaction("5.00", "Food", account="Main", db_path=empty_db)
+
+    assert list_accounts(db_path=empty_db) == []
