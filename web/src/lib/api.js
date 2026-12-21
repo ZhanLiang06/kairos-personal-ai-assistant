@@ -42,14 +42,22 @@ export const CLIENT_ID =
   globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    credentials: "include",
-    headers: {
-      "X-Kairos-Client": CLIENT_ID,
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-    },
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      credentials: "include",
+      headers: {
+        "X-Kairos-Client": CLIENT_ID,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...options,
+    });
+  } catch {
+    // fetch only throws when there is no readable response: the API is down,
+    // or it crashed (an unhandled 500 carries no CORS headers). Browsers word
+    // this as "Load failed" or "Failed to fetch", which says nothing.
+    throw new ApiError("couldn't reach the Kairos server", 0);
+  }
 
   if (!response.ok) {
     let detail = `${response.status}`;

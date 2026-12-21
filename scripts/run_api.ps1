@@ -25,7 +25,7 @@ while ($true) {
     Add-Content -LiteralPath $LogFile -Encoding utf8 -Value "`r`n[$(Get-Date -Format s)] Starting the API."
 
     # cmd does the redirect so stderr (where uvicorn logs) is appended as plain text.
-    cmd.exe /c "`"$uv`" run uvicorn src.api.main:app --host 127.0.0.1 --port 8000 >> `"$LogFile`" 2>&1"
+    cmd.exe /c "`"$uv`" run uvicorn src.api.main:app --timeout-graceful-shutdown 5 --host 127.0.0.1 --port 8000 >> `"$LogFile`" 2>&1"
 
     Add-Content -LiteralPath $LogFile -Encoding utf8 -Value "[$(Get-Date -Format s)] The API exited with code $LASTEXITCODE; restarting in $($RestartDelay.TotalSeconds)s."
     Start-Sleep -Seconds $RestartDelay.TotalSeconds

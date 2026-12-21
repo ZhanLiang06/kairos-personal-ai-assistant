@@ -203,3 +203,11 @@ def test_a_refused_refresh_drops_the_token(client, monkeypatch):
     response = client.get("/api/calendar/today")
     assert response.json()["connected"] is False
     assert not token_path.exists()
+
+
+def test_start_with_missing_client_file_is_a_clear_503(client, tmp_path, monkeypatch):
+    # A bare 500 skips CORS, so the browser would only report "Load failed".
+    monkeypatch.setenv("GOOGLE_OAUTH_WEB_CLIENT_SECRETS_PATH", str(tmp_path / "missing.json"))
+    response = client.get("/api/integrations/google/start")
+    assert response.status_code == 503
+    assert "missing" in response.json()["detail"]

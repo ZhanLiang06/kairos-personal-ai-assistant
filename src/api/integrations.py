@@ -65,6 +65,14 @@ def _client_secrets_path() -> str:
     path = os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_SECRETS_PATH", "").strip()
     if not path:
         raise HTTPException(status_code=503, detail="Google Calendar connection is not configured.")
+    if not os.path.isfile(path):
+        # Without this check a wrong path is a bare 500, which skips the CORS
+        # middleware, so the browser only ever sees "Load failed".
+        rprint(f"[yellow]Google OAuth client file not found:[/yellow] {path}")
+        raise HTTPException(
+            status_code=503,
+            detail="Google Calendar connection is misconfigured: the OAuth client file is missing.",
+        )
     return path
 
 
