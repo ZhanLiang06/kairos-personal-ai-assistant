@@ -135,6 +135,15 @@ export const setGoal = (body) => request("/api/finance/goals", { method: "PUT", 
 export const explainPeriod = (body) =>
   request("/api/finance/explain", { method: "POST", ...json(body) });
 
+/* --- scheduled reports --------------------------------------------------- */
+
+/** The weekly/monthly report email settings, the address they go to, and the last send. */
+export const getReportSettings = () => request("/api/finance/reports");
+/** Partial update: any of weekly_enabled, monthly_enabled, email_enabled, skin, mode. */
+export const saveReportSettings = (body) => request("/api/finance/reports", { method: "PUT", ...json(body) });
+/** Email last week's report to the signed-in user now, marked as a test. */
+export const sendTestReport = () => request("/api/finance/reports/test", { method: "POST" });
+
 /* --- attachments --------------------------------------------------------- */
 
 /** Where a stored image is served from, for redisplaying a reopened thread. */

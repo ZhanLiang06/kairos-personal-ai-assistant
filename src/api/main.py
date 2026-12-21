@@ -24,6 +24,7 @@ from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
 from src.api.integrations import router as integrations_router
 from src.api.live import ChangeNotifyMiddleware, notify, router as live_router
+from src.api.reports import router as reports_router
 from src.auth.middleware import AuthMiddleware
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
@@ -91,6 +92,8 @@ app.add_middleware(
 # databases on that user's first request (src/userspace.py).
 
 app.include_router(account_router)
+# Before the finance router, so /api/finance/reports never meets a finance path parameter.
+app.include_router(reports_router)
 app.include_router(finance_router)
 app.include_router(calendar_router)
 app.include_router(attachment_router)

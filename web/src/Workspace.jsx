@@ -7,7 +7,7 @@ import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import { useToast } from "./components/Toast.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import FinancePage from "./pages/FinancePage.jsx";
-import { deleteConversation, disconnectCalendar, listConversations } from "./lib/api.js";
+import { deleteConversation, disconnectCalendar, listConversations, saveReportSettings } from "./lib/api.js";
 import { useContextData } from "./lib/useContextData.js";
 import { useLiveUpdates } from "./lib/live.js";
 
@@ -32,6 +32,13 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
   const context = useContextData();
 
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  // The skin lives in this browser; the report emails are drawn on the server.
+  // Tell it whenever the look changes, so the next email matches. Best effort:
+  // a failed sync only means the email uses the previous skin.
+  useEffect(() => {
+    saveReportSettings({ skin: theme, mode }).catch(() => {});
+  }, [theme, mode]);
 
   // Coming back from Google's consent screen: say how it went, then drop the
   // parameter so a refresh doesn't say it again.

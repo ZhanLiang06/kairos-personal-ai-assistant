@@ -128,6 +128,12 @@ def _topics_for(method: str, path: str) -> tuple[list[str], str | None]:
     if method in ("GET", "HEAD"):
         return [], None
 
+    # /explain reads the ledger but changes nothing. Report settings are not
+    # ledger data either: the skin sync writes them on every theme switch, and
+    # that must not make every open Finance page refetch.
+    if path.startswith("/api/finance/reports"):
+        return [], None
+
     if path.startswith("/api/finance") and not path.endswith("/explain"):
         return ["finance"], None
 

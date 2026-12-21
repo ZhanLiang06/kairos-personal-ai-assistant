@@ -10,7 +10,7 @@ import { routeLinkProps } from "../lib/router.js";
  * TERMS_VERSION in src/auth/terms.py, and the date below to match. Everyone
  * is then asked to accept again on their next visit.
  */
-export const TERMS_TEXT_VERSION = "2026-12-20";
+export const TERMS_TEXT_VERSION = "2026-12-21";
 
 export function TermsText() {
   return (
@@ -63,6 +63,22 @@ export function TermsText() {
           the assistant to. You can disconnect it at any time from the account menu, and remove
           Kairos from your Google Account settings.
         </li>
+      </ul>
+
+      <h3 className="label mt-5">Report emails</h3>
+      <ul>
+        <li>
+          Kairos emails you a weekly report every Monday and a monthly report on the 1st, about
+          your own spending. They are on by default and only go to the email address you sign in
+          with. You can turn them off at any time on the Finance page, or from the link in every
+          email.
+        </li>
+        <li>
+          Reports are sent through Sender.net, an email delivery service, which receives them only
+          to deliver them. The short summary and analysis in each report are written by Google&rsquo;s
+          Gemini model from your figures for that period.
+        </li>
+        <li>No report is sent for a period with no transactions.</li>
       </ul>
 
       <h3 className="label mt-5">Using it fairly</h3>

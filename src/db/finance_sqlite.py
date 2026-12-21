@@ -49,7 +49,7 @@ def use_finance_db(db_path: str | Path) -> Iterator[Path]:
     finally:
         _ACTIVE_DB_PATH = previous
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 FX_RATE_SCALE = 100_000_000
 
 
@@ -435,6 +435,7 @@ def migrate_finance_db(
     Returns the resulting schema version.
 
     v1 -> v2 adds the design-code column to every table and backfills it.
+    v2 -> v3 adds the scheduled report tables (`_create_report_tables`).
     Transactions are numbered in `occurred_at` order, so TXN-000001 is
     the oldest recorded transaction. That matters because the Money
     Manager import inserted newest-first, making row id order the exact
@@ -484,9 +485,61 @@ def migrate_finance_db(
                 """
             )
 
+        if version < 3:
+            _create_report_tables(connection)
+
         connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     return get_schema_version(db_path)
+
+
+def _create_report_tables(connection: sqlite3.Connection) -> None:
+    """
+    v2 -> v3: the scheduled finance report settings and delivery log.
+
+    Reports are on by default, so the one settings row is inserted switched
+    on. Users opt out from the Finance page or the link in every email.
+    `skin` and `mode` mirror the web app's last-picked look, which otherwise
+    lives only in the browser, so the emails can be drawn in it.
+    """
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS report_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            weekly_enabled INTEGER NOT NULL DEFAULT 1
+                CHECK (weekly_enabled IN (0, 1)),
+            monthly_enabled INTEGER NOT NULL DEFAULT 1
+                CHECK (monthly_enabled IN (0, 1)),
+            email_enabled INTEGER NOT NULL DEFAULT 1
+                CHECK (email_enabled IN (0, 1)),
+            skin TEXT NOT NULL DEFAULT 'telemetry'
+                CHECK (skin IN ('telemetry', 'edgerunner', 'pink')),
+            mode TEXT NOT NULL DEFAULT 'dark'
+                CHECK (mode IN ('dark', 'light')),
+            updated_at TEXT NOT NULL
+        );
+
+        -- One row per report, period and channel. The unique key is what
+        -- stops a period being sent twice, however often the runner starts.
+        CREATE TABLE IF NOT EXISTS report_deliveries (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('weekly', 'monthly')),
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            channel TEXT NOT NULL CHECK (channel IN ('email')),
+            status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+            error TEXT,
+            attempts INTEGER NOT NULL DEFAULT 1,
+            attempted_at TEXT NOT NULL,
+            sent_at TEXT,
+            UNIQUE (kind, period_start, channel)
+        );
+        """
+    )
+    connection.execute(
+        "INSERT OR IGNORE INTO report_settings (id, updated_at) VALUES (1, ?)",
+        (utc_now(),),
+    )
 
 
 if __name__ == "__main__":

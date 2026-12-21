@@ -86,6 +86,9 @@ def plan_steps(scope: UserScope) -> list[Step]:
     ]
 
 
+SEEDED_TABLES = {"code_sequences", "report_settings"}
+
+
 def _is_empty_database(path: Path) -> bool:
     """True for a database with tables but no rows: what a first sign-in creates."""
     connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
@@ -96,11 +99,12 @@ def _is_empty_database(path: Path) -> bool:
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             )
         ]
-        # code_sequences only holds counters, which a fresh schema may seed.
+        # code_sequences only holds counters, and report_settings its one
+        # default row; a fresh schema seeds both.
         return all(
             connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0] == 0
             for table in tables
-            if table != "code_sequences"
+            if table not in SEEDED_TABLES
         )
     finally:
         connection.close()
