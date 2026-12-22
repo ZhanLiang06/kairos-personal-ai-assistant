@@ -7,7 +7,9 @@ channel, so running twice, or catching up after the PC was off, never
 doubles an email. A failed send is retried by the next run, as long as the
 period is still inside its catch-up window.
 
-One user's failure is logged and never stops the others.
+Nobody is emailed before accepting the current terms, which are where the
+reports are explained. One user's failure is logged and never stops the
+others.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
+from src.auth.terms import TERMS_VERSION
 from src.auth.users import User, list_users
 from src.finance.report_store import get_delivery, get_settings, record_delivery
 from src.finance.reports import KINDS, FinanceReport, ReportKind, build_report, is_due, latest_period
@@ -78,7 +81,8 @@ def run_due_reports(
 ) -> list[Outcome]:
     """
     Send every due report. `force` ignores the on/off settings, the catch-up
-    window and the sent log, for a manual send of the latest period.
+    window and the sent log, for a manual send of the latest period. It does
+    not override the terms: that consent is the user's to give.
     """
     today = today or date.today()
     send = send or mailer.send
@@ -91,6 +95,9 @@ def run_due_reports(
         if user.disabled_at is not None:
             continue
         if only_user and user.email.lower() != only_user.lower():
+            continue
+        if user.terms_version != TERMS_VERSION:
+            outcomes.append(Outcome(user.email, "-", None, "skipped", "has not accepted the current terms"))
             continue
         try:
             outcomes += _run_for_user(user, today, dry_run, only_kind, force, send)

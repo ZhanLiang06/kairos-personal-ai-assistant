@@ -71,7 +71,7 @@ KAIROS_SMTP_PASSWORD=...
 KAIROS_MAIL_FROM=Kairos <reports@zhanliang.dev>
 ```
 
-A `kairos-reports` Task Scheduler task runs `scripts/send_reports.py` daily at 08:00 (and on wake if the PC was off). Each run sends only what is due, within a catch-up window of 3 days (weekly) or 5 (monthly), and the delivery log in each ledger makes a period go out at most once. Register it once from an elevated PowerShell:
+A `kairos-reports` Task Scheduler task runs `scripts/send_reports.py` daily at 08:00 (and on wake if the PC was off). Each run skips anyone who has not accepted the current terms and sends only what is due, within a catch-up window of 3 days (weekly) or 5 (monthly), and the delivery log in each ledger makes a period go out at most once. Register it once from an elevated PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/register_reports_task.ps1

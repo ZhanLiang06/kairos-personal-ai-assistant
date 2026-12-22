@@ -484,13 +484,14 @@ def test_sender_gets_a_display_name(smtp_env):
 
 @pytest.fixture
 def two_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
-    from src.auth.users import create_user, init_app_db
+    from src.auth.terms import TERMS_VERSION
+    from src.auth.users import accept_terms, create_user, init_app_db
     from src.userspace import scope_for
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
     init_app_db()
-    alice = create_user("alice@example.test", "owner")
-    bob = create_user("bob@example.test", "member")
+    alice = accept_terms(create_user("alice@example.test", "owner").id, TERMS_VERSION)
+    bob = accept_terms(create_user("bob@example.test", "member").id, TERMS_VERSION)
     seed(scope_for(alice).finance_db)
     seed(scope_for(bob).finance_db)
     return alice, bob
@@ -562,17 +563,37 @@ def test_opted_out_and_disabled_users_are_skipped(two_users):
     assert outbox.sent == []
 
 
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("accepted", [None, "2000-01-01"])
+def test_nobody_is_emailed_before_accepting_the_current_terms(two_users, accepted, force):
+    from src.auth.users import app_db
+    from src.finance.report_runner import run_due_reports
+
+    alice, bob = two_users
+    with app_db() as connection:
+        connection.execute("UPDATE users SET terms_version = ? WHERE id = ?", (accepted, bob.id))
+        connection.commit()
+
+    outbox = Outbox()
+    outcomes = run_due_reports(today=MONDAY, send=outbox, only_kind="weekly", force=force)
+    assert [message["To"] for message in outbox.sent] == [alice.email]
+    assert [(o.status, o.detail) for o in outcomes if o.email == bob.email] == [
+        ("skipped", "has not accepted the current terms")
+    ]
+
+
 def test_users_with_no_spending_get_no_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
-    from src.auth.users import create_user, init_app_db
+    from src.auth.terms import TERMS_VERSION
+    from src.auth.users import accept_terms, create_user, init_app_db
     from src.finance.report_runner import run_due_reports
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
     init_app_db()
-    create_user("quiet@example.test", "member")
+    accept_terms(create_user("quiet@example.test", "member").id, TERMS_VERSION)
     outbox = Outbox()
     outcomes = run_due_reports(today=MONDAY, send=outbox)
     assert outbox.sent == []
-    assert [o.status for o in outcomes] == ["skipped"]
+    assert [(o.status, o.detail) for o in outcomes] == [("skipped", "no transactions in the period")]
 
 
 def test_dry_run_sends_and_records_nothing(two_users):
