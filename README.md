@@ -55,6 +55,12 @@ Deleting is a two-step with a way back: confirm first, then a toast with **UNDO*
   <img src="readme-images/example-toastmessage-transation-deletion-on-success.png" width="42%" alt="Undo toast" />
 </p>
 
+### Auto debits
+
+Payments that repeat by themselves (a subscription, a loan) are set up once, weekly, monthly or yearly, with an optional deadline; without one they run until removed. Each is written to the ledger on its date. Kairos only records them and never moves money.
+
+There is no background scheduler: whatever has come due is recorded just before the ledger is read, by the dashboard, the agent or the daily report run. Dates missed while the server was off are caught up on their own dates, and a unique key per date makes a double entry impossible (`src/finance/auto_debit.py`).
+
 ### Report emails
 
 Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and a **monthly report** (the 1st, covering last month) by email, on by default and switched off from the **report emails** card on the Finance page. Each email is drawn in the reader's own skin and mode, with charts embedded as images and the full report attached as a PDF:
@@ -119,7 +125,7 @@ flowchart LR
     A --> N["<b>Obsidian notes</b> · 2"]
     A --> T["<b>Daily todos</b> · 4"]
     A --> C["<b>Google Calendar</b> · 4"]
-    A --> F["<b>Finance</b> · 15"]
+    A --> F["<b>Finance</b> · 20"]
 
     G --> G1["get_current_time"]
     N --> N1["list_vault_structure<br/>search_notes"]
@@ -129,6 +135,7 @@ flowchart LR
     F --> F2["<b>reporting</b><br/>get_finance_summary<br/>get_finance_budgets"]
     F --> F3["<b>reference data</b><br/>list · add · update<br/>categories + subcategories"]
     F --> F4["<b>targets</b><br/>set_finance_budget<br/>set_finance_goal"]
+    F --> F5["<b>auto debits</b><br/>add · list · update<br/>delete · restore"]
 
     G1 --> GS(["system clock"])
     N1 --> NS(["ChromaDB + vault manifest"])
@@ -138,6 +145,7 @@ flowchart LR
     F2 --> FS
     F3 --> FS
     F4 --> FS
+    F5 --> FS
 ```
 
 Two rules cut across all of them. **Read before write:** mutating tools must quote back

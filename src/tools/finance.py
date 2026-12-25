@@ -32,7 +32,7 @@ from typing import Literal, Optional
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from src.finance import service, summary
+from src.finance import auto_debit, service, summary
 from src.finance.money import format_minor_units
 
 
@@ -172,6 +172,62 @@ class UpdateSubcategoryInput(BaseModel):
     new_name: str = Field(description="New name.")
 
 
+class AddAutoDebitInput(BaseModel):
+    name: str = Field(description="What it pays for, e.g. 'Netflix' or 'Car loan'.")
+    amount: str = Field(
+        description="Amount of each debit in its own currency, positive, e.g. '55.00'."
+    )
+    category: str = Field(description="An existing category name.")
+    frequency: Literal["weekly", "monthly", "yearly"]
+    start_on: Optional[str] = Field(
+        default=None,
+        description=(
+            "First debit date, YYYY-MM-DD. It fixes the weekday, day of the "
+            "month, or date in the year that every later debit falls on. "
+            "Defaults to today, which records the first debit immediately."
+        ),
+    )
+    end_on: Optional[str] = Field(
+        default=None,
+        description=(
+            "Deadline, YYYY-MM-DD: no debit after this date. Omit when the user "
+            "gave no deadline; it then runs until removed."
+        ),
+    )
+    subcategory: Optional[str] = None
+    currency: str = Field(default="MYR", description="Three-letter code.")
+    account: Optional[str] = Field(
+        default=None, description="Account name. Defaults to the main account."
+    )
+
+
+class UpdateAutoDebitInput(BaseModel):
+    code: str = Field(description="Design code, e.g. DEB-001.")
+    name: Optional[str] = None
+    amount: Optional[str] = None
+    category: Optional[str] = None
+    frequency: Optional[Literal["weekly", "monthly", "yearly"]] = None
+    start_on: Optional[str] = Field(
+        default=None, description="YYYY-MM-DD. Moves the day the debits fall on."
+    )
+    end_on: Optional[str] = Field(
+        default=None, description="Deadline, YYYY-MM-DD. Send '-' to remove the deadline."
+    )
+    subcategory: Optional[str] = Field(default=None, description="Send '-' to clear.")
+    currency: Optional[str] = None
+    account: Optional[str] = None
+
+
+class AutoDebitCodeInput(BaseModel):
+    code: str = Field(description="Design code, e.g. DEB-001.")
+
+
+class ListAutoDebitsInput(BaseModel):
+    removed: bool = Field(
+        default=False, description="True lists the removed ones, to restore one."
+    )
+
+
 class ListCategoriesInput(BaseModel):
     include_subcategories: bool = Field(default=True)
 
@@ -265,6 +321,22 @@ def _describe(transaction: service.Transaction) -> str:
 
     if transaction.note:
         parts.append(f'"{transaction.note}"')
+
+    return " | ".join(parts)
+
+
+def _describe_auto_debit(item: auto_debit.AutoDebit) -> str:
+    """One auto debit as a single readable line."""
+    parts = [
+        item.code,
+        item.name,
+        f"{item.currency} {format_minor_units(item.amount_minor)} {item.frequency}",
+        item.category + (f" / {item.subcategory}" if item.subcategory else ""),
+        f"next debit {item.next_due_on}" if item.next_due_on else "ended, no more debits",
+        f"deadline {item.end_on}" if item.end_on else "no deadline",
+    ]
+    if item.last_error:
+        parts.append(f"last debit NOT recorded, will retry: {item.last_error}")
 
     return " | ".join(parts)
 
@@ -431,6 +503,7 @@ def list_finance_transactions(
     For totals, use get_finance_summary instead of adding these up.
     """
     try:
+        auto_debit.post_due()
         first, last = _resolve_period(month, start, end)
         page = service.list_transactions(
             period_start=first,
@@ -481,6 +554,7 @@ def get_finance_summary(
     Defaults to the current month.
     """
     try:
+        auto_debit.post_due()
         first, last = _resolve_period(month, start, end)
         period = summary.summarize(first, last, fill_empty_days=False)
     except Exception as error:
@@ -666,6 +740,7 @@ def get_finance_budgets(month: str) -> str:
     All figures are already calculated; report them as given.
     """
     try:
+        auto_debit.post_due()
         progress = service.budget_progress(month)
     except Exception as error:
         return f"Could not read budgets: {error}"
@@ -732,6 +807,149 @@ def set_finance_goal(
     return " ".join(parts)
 
 
+@tool("add_finance_auto_debit", args_schema=AddAutoDebitInput)
+def add_finance_auto_debit(
+    name: str,
+    amount: str,
+    category: str,
+    frequency: str,
+    start_on: Optional[str] = None,
+    end_on: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    currency: str = "MYR",
+    account: Optional[str] = None,
+) -> str:
+    """
+    Set up an auto debit: an expense recorded by itself every week, month or
+    year, until its deadline or until removed.
+
+    It only records the spending in the ledger. It does not pay anyone.
+
+    Earlier dates are never filled in: with a start date in the past, the
+    first debit is the next matching date from today.
+    """
+    try:
+        stored = auto_debit.create_auto_debit(
+            name=name,
+            amount=amount,
+            category=category,
+            frequency=frequency,
+            start_on=start_on or None,
+            end_on=end_on if end_on and end_on.strip() != "-" else None,
+            subcategory=subcategory,
+            currency=currency,
+            account=(
+                account
+                if account and account.strip() not in ("", "-")
+                else service.DEFAULT_ACCOUNT
+            ),
+        )
+    except Exception as error:
+        return f"Could not set up the auto debit: {error}"
+
+    return f"Auto debit set up: {_describe_auto_debit(stored)}"
+
+
+@tool("list_finance_auto_debits", args_schema=ListAutoDebitsInput)
+def list_finance_auto_debits(removed: bool = False) -> str:
+    """
+    List the auto debits with their design codes, next dates and deadlines.
+
+    Use this before changing or removing one, and to check whether a payment
+    is already set up.
+    """
+    try:
+        auto_debit.post_due()
+        items = auto_debit.list_auto_debits(removed=removed)
+    except Exception as error:
+        return f"Could not list auto debits: {error}"
+
+    if not items:
+        return "No auto debits have been removed." if removed else "No auto debits are set up."
+
+    header = "Removed auto debits:" if removed else "Auto debits:"
+    return f"{header}\n" + "\n".join(_describe_auto_debit(item) for item in items)
+
+
+@tool("update_finance_auto_debit", args_schema=UpdateAutoDebitInput)
+def update_finance_auto_debit(
+    code: str,
+    name: Optional[str] = None,
+    amount: Optional[str] = None,
+    category: Optional[str] = None,
+    frequency: Optional[str] = None,
+    start_on: Optional[str] = None,
+    end_on: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    currency: Optional[str] = None,
+    account: Optional[str] = None,
+) -> str:
+    """
+    Change an auto debit, from its next debit on.
+
+    Omit any field to leave it unchanged. Transactions it already recorded
+    do not change; edit those with update_finance_transaction.
+    """
+    try:
+        updated = auto_debit.update_auto_debit(
+            code,
+            name=name,
+            amount=amount,
+            category=category,
+            frequency=frequency,
+            start_on=start_on,
+            end_on=_clearable(end_on),
+            subcategory=_clearable(subcategory),
+            currency=currency,
+            account=account,
+        )
+    except Exception as error:
+        return f"Could not update {code}: {error}"
+
+    return f"Updated: {_describe_auto_debit(updated)}"
+
+
+@tool("delete_finance_auto_debit", args_schema=AutoDebitCodeInput)
+def delete_finance_auto_debit(code: str) -> str:
+    """
+    Stop an auto debit for good, identified by its design code.
+
+    Always confirm with the user before calling this. Transactions it already
+    recorded stay in the ledger. It can be undone with
+    restore_finance_auto_debit.
+    """
+    try:
+        removed = auto_debit.delete_auto_debit(code)
+    except Exception as error:
+        return f"Could not remove {code}: {error}"
+
+    message = (
+        f"Removed {removed.code} {removed.name}: no more debits. "
+        "Transactions it already recorded are unchanged."
+    )
+    if removed.last_error:
+        message += (
+            f" The debit due {removed.next_due_on} was NOT recorded "
+            f"({removed.last_error}). Tell the user it has to be added by hand."
+        )
+    return message
+
+
+@tool("restore_finance_auto_debit", args_schema=AutoDebitCodeInput)
+def restore_finance_auto_debit(code: str) -> str:
+    """
+    Bring back a removed auto debit, identified by its design code.
+
+    Dates that passed while it was removed are not debited.
+    """
+    try:
+        restored = auto_debit.restore_auto_debit(code)
+    except Exception as error:
+        return f"Could not restore {code}: {error}"
+
+    return f"Restored: {_describe_auto_debit(restored)}"
+
+
 FINANCE_TOOLS = [
     record_finance_transaction,
     update_finance_transaction,
@@ -748,4 +966,9 @@ FINANCE_TOOLS = [
     set_finance_budget,
     get_finance_budgets,
     set_finance_goal,
+    add_finance_auto_debit,
+    list_finance_auto_debits,
+    update_finance_auto_debit,
+    delete_finance_auto_debit,
+    restore_finance_auto_debit,
 ]

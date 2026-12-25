@@ -63,6 +63,8 @@ def imported_db(live_finance_db_path: Path, tmp_path: Path) -> Path:
     """A disposable copy of the real database, with its imported history."""
     destination = tmp_path / "finance.sqlite3"
     shutil.copyfile(live_finance_db_path, destination)
+    # The app upgrades a ledger on first use; the copy needs the same.
+    init_finance_db(destination)
 
     return destination
 

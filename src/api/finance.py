@@ -16,12 +16,13 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import InvalidOperation
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from src.finance import service, summary
+from src.api.live import notify
+from src.finance import auto_debit, service, summary
 from src.finance.codes import InvalidCodeError
 from src.finance.fx import (
     BASE_CURRENCY,
@@ -36,7 +37,20 @@ from src.finance.money import format_minor_units, from_minor_units
 # The dashboard *page* is served at /finance. Keeping the JSON under
 # /api/finance means a future page route can never collide with a data
 # route, and a 404 tells you immediately which of the two you missed.
-router = APIRouter(prefix="/api/finance", tags=["finance"])
+#
+# Every route first records the auto debits that have come due, so whatever it
+# returns already includes them.
+def _record_due_auto_debits() -> None:
+    if auto_debit.post_due():
+        # This may be a GET, which the change middleware does not announce.
+        notify("finance")
+
+
+router = APIRouter(
+    prefix="/api/finance",
+    tags=["finance"],
+    dependencies=[Depends(_record_due_auto_debits)],
+)
 
 # An amount as typed by a person: digits with an optional decimal part.
 # Kept as a string all the way into `money.py`, which parses it with
@@ -318,6 +332,55 @@ class GoalRequest(BaseModel):
     notes: str | None = None
 
 
+class AutoDebitResponse(BaseModel):
+    """`next_due_on` is null once the deadline (`end_on`) has passed."""
+
+    code: str
+    name: str
+    amount: MoneyResponse
+    account: str
+    category: str
+    category_emoji: str | None
+    subcategory: str | None
+    frequency: str
+    start_on: str
+    end_on: str | None
+    next_due_on: str | None
+    is_ended: bool
+    last_error: str | None
+
+
+class AutoDebitCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    amount: str = Field(pattern=AMOUNT_PATTERN)
+    category: str = Field(min_length=1)
+    frequency: Literal["weekly", "monthly", "yearly"]
+    start_on: str | None = Field(default=None, description="YYYY-MM-DD. Defaults to today.")
+    end_on: str | None = Field(
+        default=None, description="Deadline, inclusive. Null runs until removed."
+    )
+    currency: str = Field(default=BASE_CURRENCY, min_length=3, max_length=3)
+    account: str = Field(default=service.DEFAULT_ACCOUNT, min_length=1)
+    subcategory: str | None = None
+
+
+class AutoDebitUpdateRequest(BaseModel):
+    """
+    Omit a field to leave it alone. An explicit null removes the deadline or
+    clears the subcategory.
+    """
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    amount: str | None = Field(default=None, pattern=AMOUNT_PATTERN)
+    category: str | None = None
+    frequency: Literal["weekly", "monthly", "yearly"] | None = None
+    start_on: str | None = None
+    end_on: str | None = None
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    account: str | None = None
+    subcategory: str | None = None
+
+
 class ExchangeRateResponse(BaseModel):
     currency: str
     mode: str
@@ -367,6 +430,7 @@ class OverviewResponse(BaseModel):
     comparison: ComparisonResponse
     budgets: list[BudgetResponse]
     goal: GoalResponse | None
+    auto_debits: list[AutoDebitResponse]
     categories: list[CategoryResponse]
     subcategories: list[SubcategoryResponse]
     accounts: list[AccountResponse]
@@ -840,6 +904,76 @@ def put_goal(request: GoalRequest) -> GoalResponse:
     return response
 
 
+# --- Auto debits ----------------------------------------------------
+
+
+def _auto_debit_response(item: auto_debit.AutoDebit) -> AutoDebitResponse:
+    return AutoDebitResponse(
+        code=item.code,
+        name=item.name,
+        amount=money(item.amount_minor, item.currency),
+        account=item.account,
+        category=item.category,
+        category_emoji=item.category_emoji,
+        subcategory=item.subcategory,
+        frequency=item.frequency,
+        start_on=item.start_on,
+        end_on=item.end_on,
+        next_due_on=item.next_due_on,
+        is_ended=item.is_ended,
+        last_error=item.last_error,
+    )
+
+
+@router.get("/auto-debits", response_model=list[AutoDebitResponse])
+def get_auto_debits() -> list[AutoDebitResponse]:
+    return [_auto_debit_response(item) for item in auto_debit.list_auto_debits()]
+
+
+@router.post("/auto-debits", response_model=AutoDebitResponse, status_code=201)
+def create_auto_debit(request: AutoDebitCreateRequest) -> AutoDebitResponse:
+    try:
+        created = auto_debit.create_auto_debit(**request.model_dump())
+    except Exception as error:
+        raise _fail(error) from error
+
+    return _auto_debit_response(created)
+
+
+@router.patch("/auto-debits/{code}", response_model=AutoDebitResponse)
+def edit_auto_debit(code: str, request: AutoDebitUpdateRequest) -> AutoDebitResponse:
+    """Applies from the next debit on; recorded transactions do not change."""
+    try:
+        updated = auto_debit.update_auto_debit(
+            code, **request.model_dump(exclude_unset=True)
+        )
+    except Exception as error:
+        raise _fail(error) from error
+
+    return _auto_debit_response(updated)
+
+
+@router.delete("/auto-debits/{code}", response_model=AutoDebitResponse)
+def remove_auto_debit(code: str) -> AutoDebitResponse:
+    """Stops future debits. Recorded transactions stay, and it can be restored."""
+    try:
+        removed = auto_debit.delete_auto_debit(code)
+    except Exception as error:
+        raise _fail(error) from error
+
+    return _auto_debit_response(removed)
+
+
+@router.post("/auto-debits/{code}/restore", response_model=AutoDebitResponse)
+def restore_one_auto_debit(code: str) -> AutoDebitResponse:
+    try:
+        restored = auto_debit.restore_auto_debit(code)
+    except Exception as error:
+        raise _fail(error) from error
+
+    return _auto_debit_response(restored)
+
+
 # --- Exchange rates -------------------------------------------------
 
 
@@ -957,6 +1091,9 @@ def get_overview(month: str | None = None) -> OverviewResponse:
         ),
         budgets=_budget_responses(first),
         goal=_goal_response(service.get_goal(first)),
+        auto_debits=[
+            _auto_debit_response(item) for item in auto_debit.list_auto_debits()
+        ],
         categories=[
             CategoryResponse(
                 code=item.code,

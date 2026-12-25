@@ -189,7 +189,7 @@ def test_new_ledger_has_reports_on_by_default(empty_db: Path):
     assert (settings.skin, settings.mode) == ("telemetry", "dark")
 
 
-def test_v2_ledger_migrates_to_v3_with_reports_on_and_data_intact(tmp_path: Path):
+def test_v2_ledger_migrates_with_reports_on_and_data_intact(tmp_path: Path):
     db = tmp_path / "finance.sqlite3"
     init_finance_db(db)
     seed(db)
@@ -199,8 +199,8 @@ def test_v2_ledger_migrates_to_v3_with_reports_on_and_data_intact(tmp_path: Path
         connection.execute("PRAGMA user_version = 2")
         before = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
 
-    assert migrate_finance_db(db) == SCHEMA_VERSION == 3
-    assert get_schema_version(db) == 3
+    assert migrate_finance_db(db) == SCHEMA_VERSION
+    assert get_schema_version(db) == SCHEMA_VERSION
     with finance_db(db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == before
     assert report_store.get_settings(db).email_enabled

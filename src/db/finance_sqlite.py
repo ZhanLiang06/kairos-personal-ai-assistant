@@ -49,7 +49,7 @@ def use_finance_db(db_path: str | Path) -> Iterator[Path]:
     finally:
         _ACTIVE_DB_PATH = previous
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 FX_RATE_SCALE = 100_000_000
 
 
@@ -436,6 +436,7 @@ def migrate_finance_db(
 
     v1 -> v2 adds the design-code column to every table and backfills it.
     v2 -> v3 adds the scheduled report tables (`_create_report_tables`).
+    v3 -> v4 adds the auto debit tables (`_create_auto_debit_tables`).
     Transactions are numbered in `occurred_at` order, so TXN-000001 is
     the oldest recorded transaction. That matters because the Money
     Manager import inserted newest-first, making row id order the exact
@@ -449,6 +450,10 @@ def migrate_finance_db(
         return version
 
     with finance_db(db_path) as connection:
+        # First, not last: the v2 step below walks every table that has design
+        # codes, and auto_debits is one of them.
+        _create_auto_debit_tables(connection)
+
         if version < 2:
             connection.execute(
                 """
@@ -539,6 +544,61 @@ def _create_report_tables(connection: sqlite3.Connection) -> None:
     connection.execute(
         "INSERT OR IGNORE INTO report_settings (id, updated_at) VALUES (1, ?)",
         (utc_now(),),
+    )
+
+
+def _create_auto_debit_tables(connection: sqlite3.Connection) -> None:
+    """
+    v3 -> v4: recurring debits and the log of which dates were recorded.
+
+    `start_on` is the anchor every due date is counted from, and
+    `next_due_on` is the first date not yet recorded. `end_on` is the
+    optional deadline, inclusive; NULL means it runs until removed.
+    """
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS auto_debits (
+            id INTEGER PRIMARY KEY,
+
+            -- Design code, e.g. DEB-001.
+            code TEXT,
+
+            name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+            amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+            currency TEXT NOT NULL
+                CHECK (length(currency) = 3 AND currency = upper(currency)),
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            category_id INTEGER NOT NULL REFERENCES categories(id),
+            subcategory_id INTEGER REFERENCES subcategories(id),
+            frequency TEXT NOT NULL
+                CHECK (frequency IN ('weekly', 'monthly', 'yearly')),
+            start_on TEXT NOT NULL,
+            end_on TEXT CHECK (end_on IS NULL OR end_on >= start_on),
+            next_due_on TEXT NOT NULL,
+
+            -- Why the last attempt failed (no exchange rate, usually), and
+            -- when, so a failing one is not retried on every page load.
+            last_error TEXT,
+            last_attempt_at TEXT,
+
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS
+            idx_auto_debits_code ON auto_debits (code);
+
+        -- One row per date recorded. The unique key is what stops a date
+        -- being recorded twice, however many requests notice it is due.
+        CREATE TABLE IF NOT EXISTS auto_debit_postings (
+            id INTEGER PRIMARY KEY,
+            auto_debit_id INTEGER NOT NULL REFERENCES auto_debits(id),
+            due_on TEXT NOT NULL,
+            transaction_id INTEGER NOT NULL REFERENCES transactions(id),
+            UNIQUE (auto_debit_id, due_on)
+        );
+        """
     )
 
 

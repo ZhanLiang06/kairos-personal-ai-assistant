@@ -523,6 +523,56 @@ def add_subcategory(
 # --- Transactions ---------------------------------------------------
 
 
+def insert_transaction(
+    connection: sqlite3.Connection,
+    *,
+    occurred_at: datetime,
+    account_id: int,
+    category_id: int,
+    subcategory_id: int | None,
+    note: str | None,
+    description: str | None,
+    direction: str,
+    amount_minor: int,
+    currency: str,
+    fx_rate_scaled: int,
+    base_amount_minor: int,
+    source: str,
+) -> int:
+    """
+    Insert one already-validated transaction and return its internal id.
+
+    Takes the caller's connection so an auto debit can record the
+    transaction and mark its date as done in a single commit.
+    """
+    cursor = connection.execute(
+        """
+        INSERT INTO transactions (
+            code, occurred_at, account_id, category_id, subcategory_id,
+            note, description, direction, amount_minor, currency,
+            fx_rate_scaled, base_amount_minor, base_currency, source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            next_code(connection, "transactions"),
+            occurred_at.isoformat(),
+            account_id,
+            category_id,
+            subcategory_id,
+            (note or "").strip() or None,
+            (description or "").strip() or None,
+            direction,
+            amount_minor,
+            currency,
+            fx_rate_scaled,
+            base_amount_minor,
+            BASE_CURRENCY,
+            source,
+        ),
+    )
+    return int(cursor.lastrowid)
+
+
 def record_transaction(
     amount: Decimal | int | str,
     category: str,
@@ -583,6 +633,9 @@ def record_transaction(
         )
 
     with finance_db(db_path) as connection:
+        # Take the write lock before the next code is read: any page load can
+        # be recording an auto debit, and must not pick the same code.
+        connection.execute("BEGIN IMMEDIATE")
         account_id = _lookup_account_id(connection, account)
         category_id = _lookup_category_id(connection, category)
 
@@ -592,32 +645,21 @@ def record_transaction(
                 connection, category_id, category, subcategory
             )
 
-        cursor = connection.execute(
-            """
-            INSERT INTO transactions (
-                code, occurred_at, account_id, category_id, subcategory_id,
-                note, description, direction, amount_minor, currency,
-                fx_rate_scaled, base_amount_minor, base_currency, source
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                next_code(connection, "transactions"),
-                moment.isoformat(),
-                account_id,
-                category_id,
-                subcategory_id,
-                (note or "").strip() or None,
-                (description or "").strip() or None,
-                direction,
-                amount_minor,
-                code,
-                fx_rate_scaled,
-                base_amount_minor,
-                BASE_CURRENCY,
-                source,
-            ),
+        transaction_id = insert_transaction(
+            connection,
+            occurred_at=moment,
+            account_id=account_id,
+            category_id=category_id,
+            subcategory_id=subcategory_id,
+            note=note,
+            description=description,
+            direction=direction,
+            amount_minor=amount_minor,
+            currency=code,
+            fx_rate_scaled=fx_rate_scaled,
+            base_amount_minor=base_amount_minor,
+            source=source,
         )
-        transaction_id = int(cursor.lastrowid)
 
     stored = get_transaction(transaction_id, db_path)
     if stored is None:

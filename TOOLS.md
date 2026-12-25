@@ -19,7 +19,7 @@ Two conventions run through all of them:
 | [Obsidian notes](#obsidian-notes) | 2 | ChromaDB + vault manifest |
 | [Daily todos](#daily-todos) | 4 | markdown files in the vault |
 | [Google Calendar](#google-calendar) | 4 | Google Calendar API |
-| [Finance](#finance) | 15 | SQLite ledger via `src/finance/service.py` |
+| [Finance](#finance) | 20 | SQLite ledger via `src/finance/service.py` |
 
 ---
 
@@ -129,7 +129,7 @@ IDs never appear in the reply.
 
 ## Finance
 
-Fifteen tools over one ledger. Three constraints shape all of them: the agent does no
+Twenty tools over one ledger. Three constraints shape all of them: the agent does no
 arithmetic, it addresses records by **design code** (`TXN-000339`) rather than list
 position, and it cannot invent reference data — an unknown category comes back as an
 error listing the valid ones.
@@ -236,3 +236,36 @@ Sets the income and savings targets for a month; omitted targets are left alone.
 
 *Used when* the user sets monthly targets. Overwriting an existing goal is confirmed
 first.
+
+### Auto debits
+
+An auto debit records the same expense weekly, monthly or yearly on its own. It only
+writes the ledger; it never moves money. With no deadline it runs until removed.
+
+#### `add_finance_auto_debit`
+Sets one up: name, amount, category, frequency, first date, and an optional deadline
+(inclusive). Earlier dates are never back-filled.
+
+*Used when* the user describes a payment that repeats by itself, such as a subscription
+or loan.
+
+#### `list_finance_auto_debits`
+Lists them with codes (`DEB-001`), next dates and deadlines, or only the removed ones.
+
+*Used when* the user asks what is on auto debit, and before changing or removing one.
+
+#### `update_finance_auto_debit`
+Changes one from its next debit on. `-` as the deadline removes it. Transactions already
+recorded are left alone.
+
+*Used when* a price, date, or deadline changes.
+
+#### `delete_finance_auto_debit`
+Stops one, keeping what it recorded. Confirmed first.
+
+*Used when* the user cancels a subscription.
+
+#### `restore_finance_auto_debit`
+Undoes a removal. Dates that passed in between are not debited.
+
+*Used when* the user wants a removed one back.

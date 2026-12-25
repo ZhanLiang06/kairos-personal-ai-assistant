@@ -67,6 +67,15 @@ export function shortDate(iso) {
   return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
 }
 
+/** "15 Jan 2027", for dates that can be a year or more away. */
+export function fullDate(iso) {
+  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function dayNumber(iso) {
   return Number(iso.slice(8, 10));
 }

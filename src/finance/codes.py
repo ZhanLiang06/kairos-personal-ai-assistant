@@ -66,6 +66,7 @@ CODE_SPECS: dict[str, CodeSpec] = {
         CodeSpec(table="transactions", prefix="TXN", width=6),
         CodeSpec(table="budgets", prefix="BGT", width=3),
         CodeSpec(table="goals", prefix="GOL", width=3),
+        CodeSpec(table="auto_debits", prefix="DEB", width=3),
     )
 }
 

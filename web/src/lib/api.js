@@ -132,6 +132,14 @@ export const setBudget = (body) => request("/api/finance/budgets", { method: "PU
 export const removeBudget = (code) => request(`/api/finance/budgets/${code}`, { method: "DELETE" });
 export const getGoal = (month) => request(`/api/finance/goals?month=${month}`);
 export const setGoal = (body) => request("/api/finance/goals", { method: "PUT", ...json(body) });
+export const createAutoDebit = (body) =>
+  request("/api/finance/auto-debits", { method: "POST", ...json(body) });
+export const updateAutoDebit = (code, body) =>
+  request(`/api/finance/auto-debits/${code}`, { method: "PATCH", ...json(body) });
+export const removeAutoDebit = (code) =>
+  request(`/api/finance/auto-debits/${code}`, { method: "DELETE" });
+export const restoreAutoDebit = (code) =>
+  request(`/api/finance/auto-debits/${code}/restore`, { method: "POST" });
 export const explainPeriod = (body) =>
   request("/api/finance/explain", { method: "POST", ...json(body) });
 

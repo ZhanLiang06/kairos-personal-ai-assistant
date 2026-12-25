@@ -40,6 +40,11 @@ const TOOL_LABELS = {
   set_finance_budget: "set budget",
   get_finance_budgets: "read budgets",
   set_finance_goal: "set goal",
+  add_finance_auto_debit: "add auto debit",
+  list_finance_auto_debits: "read auto debits",
+  update_finance_auto_debit: "update auto debit",
+  delete_finance_auto_debit: "stop auto debit",
+  restore_finance_auto_debit: "restore auto debit",
 };
 
 const PHASE_LABELS = {

@@ -21,6 +21,7 @@ from typing import Callable
 
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import User, list_users
+from src.finance.auto_debit import post_due
 from src.finance.report_store import get_delivery, get_settings, record_delivery
 from src.finance.reports import KINDS, FinanceReport, ReportKind, build_report, is_due, latest_period
 from src.notify import mailer
@@ -118,6 +119,11 @@ def _run_for_user(
     db_path = scope_for(user).finance_db
     settings = get_settings(db_path)
     outcomes: list[Outcome] = []
+
+    # So a report is complete even if its reader has not opened the app since
+    # an auto debit came due.
+    if not dry_run:
+        post_due(ignore_backoff=True, db_path=db_path)
 
     for kind in KINDS:
         if only_kind and kind != only_kind:

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { createTransaction, updateTransaction } from "../lib/api.js";
 import { localDateTimeValue } from "../lib/format.js";
+import FormSheet, { Field } from "./FormSheet.jsx";
 
 /**
  * One form for both halves of a transaction's life.
@@ -48,20 +49,6 @@ function draftFrom(transaction, defaultCurrency) {
   };
 }
 
-function Field({ label, wide, hint, children }) {
-  return (
-    <label className={`flex flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="label">{label}</span>
-      {children}
-      {hint && (
-        <span className="data text-[10px]" style={{ color: "var(--faint)" }}>
-          {hint}
-        </span>
-      )}
-    </label>
-  );
-}
-
 export default function TransactionDialog({
   open,
   transaction,
@@ -76,9 +63,6 @@ export default function TransactionDialog({
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
-  const dialogRef = useRef(null);
-  const firstFieldRef = useRef(null);
-
   // Reset every time the sheet opens, so a cancelled edit leaves nothing behind
   // and the next one starts from the row you actually clicked.
   useEffect(() => {
@@ -86,39 +70,7 @@ export default function TransactionDialog({
     setDraft(draftFrom(transaction, defaultCurrency));
     setError(null);
     setSaving(false);
-    const focus = requestAnimationFrame(() => firstFieldRef.current?.focus());
-    return () => cancelAnimationFrame(focus);
   }, [open, transaction, defaultCurrency]);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-      const focusable = dialogRef.current?.querySelectorAll(
-        "button, input, select, textarea, [href]",
-      );
-      if (!focusable?.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   const subcategories = useMemo(
     () => (overview?.subcategories ?? []).filter((item) => item.category === draft.category),
@@ -187,159 +139,129 @@ export default function TransactionDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <button
-        type="button"
-        aria-label="Close"
-        onClick={onClose}
-        className="absolute inset-0"
-        style={{ background: "var(--scrim)", backdropFilter: "blur(3px)" }}
-      />
+    <FormSheet
+      title={editing ? "Edit transaction" : "New transaction"}
+      note={editing ? transaction.code : "amount and category are all it needs"}
+      tick={editing ? "var(--pace-fast)" : "var(--accent)"}
+      onClose={onClose}
+    >
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <Field label="amount">
+          <input
+            className="control data"
+            value={draft.amount}
+            onChange={set("amount")}
+            inputMode="decimal"
+            placeholder="12.34"
+            required
+          />
+        </Field>
 
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="tx-dialog-title"
-        className="panel panel--ticked animate-rise scroll-thin safe-bottom relative max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4 sm:p-5"
-        style={{
-          "--tick": editing ? "var(--pace-fast)" : "var(--accent)",
-          boxShadow: "var(--shadow)",
-        }}
-      >
-        <header className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <h2 id="tx-dialog-title" className="display text-[20px]">
-              {editing ? "Edit transaction" : "New transaction"}
-            </h2>
-            <p className="data mt-1 text-[10px]" style={{ color: "var(--faint)" }}>
-              {editing ? transaction.code : "amount and category are all it needs"}
-            </p>
-          </div>
-          <button type="button" className="btn btn--sm" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </header>
+        <Field label="currency">
+          <input
+            className="control data"
+            value={draft.currency}
+            onChange={set("currency")}
+            maxLength={3}
+            style={{ textTransform: "uppercase" }}
+            required
+          />
+        </Field>
 
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
-          <Field label="amount">
-            <input
-              ref={firstFieldRef}
-              className="control data"
-              value={draft.amount}
-              onChange={set("amount")}
-              inputMode="decimal"
-              placeholder="12.34"
-              required
-            />
-          </Field>
+        <Field label="direction">
+          <select className="control" value={draft.direction} onChange={set("direction")}>
+            {DIRECTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label="currency">
-            <input
-              className="control data"
-              value={draft.currency}
-              onChange={set("currency")}
-              maxLength={3}
-              style={{ textTransform: "uppercase" }}
-              required
-            />
-          </Field>
+        <Field label="when">
+          <input
+            type="datetime-local"
+            className="control data"
+            value={draft.occurred_at}
+            onChange={set("occurred_at")}
+            max={localDateTimeValue()}
+          />
+        </Field>
 
-          <Field label="direction">
-            <select className="control" value={draft.direction} onChange={set("direction")}>
-              {DIRECTIONS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <Field label="category">
+          <select className="control" value={draft.category} onChange={set("category")} required>
+            <option value="">Choose one</option>
+            {(overview?.categories ?? []).map((item) => (
+              <option key={item.name} value={item.name}>
+                {item.emoji ? `${item.emoji} ` : ""}
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label="when">
-            <input
-              type="datetime-local"
-              className="control data"
-              value={draft.occurred_at}
-              onChange={set("occurred_at")}
-              max={localDateTimeValue()}
-            />
-          </Field>
-
-          <Field label="category">
-            <select className="control" value={draft.category} onChange={set("category")} required>
-              <option value="">Choose one</option>
-              {(overview?.categories ?? []).map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.emoji ? `${item.emoji} ` : ""}
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <Field
-            label="subcategory"
-            hint={
-              draft.category && subcategories.length === 0
-                ? `no subcategories under ${draft.category}`
-                : undefined
-            }
+        <Field
+          label="subcategory"
+          hint={
+            draft.category && subcategories.length === 0
+              ? `no subcategories under ${draft.category}`
+              : undefined
+          }
+        >
+          <select
+            className="control"
+            value={draft.subcategory}
+            onChange={set("subcategory")}
+            disabled={subcategories.length === 0}
           >
-            <select
-              className="control"
-              value={draft.subcategory}
-              onChange={set("subcategory")}
-              disabled={subcategories.length === 0}
-            >
-              <option value="">None</option>
-              {subcategories.map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+            <option value="">None</option>
+            {subcategories.map((item) => (
+              <option key={item.name} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label="account">
-            <select className="control" value={draft.account} onChange={set("account")}>
-              <option value="">Default</option>
-              {(overview?.accounts ?? []).map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <Field label="account">
+          <select className="control" value={draft.account} onChange={set("account")}>
+            <option value="">Default</option>
+            {(overview?.accounts ?? []).map((item) => (
+              <option key={item.name} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label="note" wide>
-            <input
-              className="control"
-              value={draft.note}
-              onChange={set("note")}
-              placeholder="what it was for"
-            />
-          </Field>
+        <Field label="note" wide>
+          <input
+            className="control"
+            value={draft.note}
+            onChange={set("note")}
+            placeholder="what it was for"
+          />
+        </Field>
 
-          {error && (
-            <p
-              className="data sm:col-span-2 text-[11px]"
-              style={{ color: "var(--pace-over)" }}
-              role="alert"
-            >
-              {error}
-            </p>
-          )}
+        {error && (
+          <p
+            className="data sm:col-span-2 text-[11px]"
+            style={{ color: "var(--pace-over)" }}
+            role="alert"
+          >
+            {error}
+          </p>
+        )}
 
-          <div className="mt-1 flex justify-end gap-2 sm:col-span-2">
-            <button type="button" className="btn" onClick={onClose}>
-              cancel
-            </button>
-            <button type="submit" className="btn btn--accent" disabled={saving}>
-              {saving ? "saving…" : editing ? "save changes" : "record"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="mt-1 flex justify-end gap-2 sm:col-span-2">
+          <button type="button" className="btn" onClick={onClose}>
+            cancel
+          </button>
+          <button type="submit" className="btn btn--accent" disabled={saving}>
+            {saving ? "saving…" : editing ? "save changes" : "record"}
+          </button>
+        </div>
+      </form>
+    </FormSheet>
   );
 }

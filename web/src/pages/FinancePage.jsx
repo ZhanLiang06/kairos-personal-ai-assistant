@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import AutoDebitDialog from "../components/AutoDebitDialog.jsx";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import TransactionDialog from "../components/TransactionDialog.jsx";
 import { useToast } from "../components/Toast.jsx";
@@ -10,8 +11,10 @@ import {
   getOverview,
   getReportSettings,
   listTransactions,
+  removeAutoDebit,
   removeBudget,
   removeTransaction,
+  restoreAutoDebit,
   restoreTransaction,
   saveReportSettings,
   sendTestReport,
@@ -24,6 +27,7 @@ import {
   dayNumber,
   display,
   displayMinor,
+  fullDate,
   longDay,
   minor,
   monthKey,
@@ -411,6 +415,87 @@ function Budgets({ budgets, categories, month, onChanged, onRemove }) {
               </li>
             );
           })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/* ==========================================================================
+   Auto debits
+   ========================================================================== */
+
+function AutoDebits({ items, onAdd, onEdit, onRemove }) {
+  return (
+    <Card
+      title="auto debits"
+      note="Payments that repeat by themselves, recorded here on their date. No money is moved."
+      tick="var(--accent)"
+      action={
+        <button type="button" className="btn" onClick={onAdd}>
+          add auto debit
+        </button>
+      }
+    >
+      {items.length === 0 ? (
+        <p className="text-[13px]" style={{ color: "var(--faint)" }}>
+          None yet. Add a subscription or a loan and it records itself.
+        </p>
+      ) : (
+        <ul>
+          {items.map((item) => (
+            <li
+              key={item.code}
+              className="py-2.5"
+              style={{ borderBottom: "1px solid var(--line)", opacity: item.is_ended ? 0.6 : 1 }}
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 truncate text-[14px]">
+                  {item.category_emoji ? `${item.category_emoji} ` : ""}
+                  {item.name}
+                </span>
+                <span className="data shrink-0 text-[12px]">
+                  {display(item.amount)}{" "}
+                  <span style={{ color: "var(--faint)" }}>{item.frequency}</span>
+                </span>
+              </div>
+
+              <div className="mt-1 flex items-center justify-between gap-3">
+                <span className="data text-[10px]" style={{ color: "var(--faint)" }}>
+                  {item.is_ended ? "ended" : `next ${fullDate(item.next_due_on)}`}
+                  {" · "}
+                  {item.end_on
+                    ? `${item.is_ended ? "deadline was" : "until"} ${fullDate(item.end_on)}`
+                    : "no deadline"}
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => onEdit(item)}
+                    aria-label={`Edit auto debit ${item.name}`}
+                  >
+                    edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => onRemove(item)}
+                    aria-label={`Remove auto debit ${item.name}`}
+                    style={{ color: "var(--pace-over)" }}
+                  >
+                    ✕
+                  </button>
+                </span>
+              </div>
+
+              {item.last_error && (
+                <p className="mt-1 text-[12px]" style={{ color: "var(--pace-warn)" }}>
+                  Not recorded yet, will retry: {item.last_error}
+                </p>
+              )}
+            </li>
+          ))}
         </ul>
       )}
     </Card>
@@ -975,6 +1060,55 @@ export default function FinancePage({ theme }) {
   const openNew = useCallback(() => setEditor({ row: null }), []);
   const openEdit = useCallback((row) => setEditor({ row }), []);
 
+  // The same three states, for the auto debit sheet.
+  const [autoDebitEditor, setAutoDebitEditor] = useState(null);
+  const closeAutoDebit = useCallback(() => setAutoDebitEditor(null), []);
+
+  const onAutoDebitSaved = useCallback(
+    (saved, mode) => {
+      setAutoDebitEditor(null);
+      const next = saved.next_due_on ? `Next debit ${fullDate(saved.next_due_on)}.` : "It has ended.";
+      toast.show({
+        message: `${mode === "create" ? "Set up" : "Updated"} ${saved.name}. ${next}`,
+        tone: "good",
+      });
+      refresh();
+    },
+    [toast, refresh],
+  );
+
+  const askRemoveAutoDebit = useCallback((item) => {
+    setPending({
+      title: "Stop this auto debit?",
+      detail: `${item.name} · ${display(item.amount)} ${item.frequency}. What it already recorded stays.`,
+      confirmLabel: "stop",
+      run: async () => {
+        const stopped = await removeAutoDebit(item.code);
+        // Nothing retries a stopped one, so a payment it still owed is on you.
+        const owed = stopped.last_error
+          ? ` The debit due ${fullDate(stopped.next_due_on)} was never recorded, so add it by hand.`
+          : "";
+        toast.show({
+          message: `Stopped ${item.name}.${owed}`,
+          tone: "warn",
+          action: {
+            label: "undo",
+            run: async () => {
+              try {
+                await restoreAutoDebit(item.code);
+                toast.show({ message: `Restored ${item.name}.`, tone: "good" });
+              } catch (failure) {
+                toast.show({ message: `Could not restore: ${failure.message}`, tone: "bad" });
+              } finally {
+                refresh();
+              }
+            },
+          },
+        });
+      },
+    });
+  }, [toast, refresh]);
+
   const onSaved = useCallback(
     (saved, mode) => {
       setEditor(null);
@@ -1177,7 +1311,15 @@ export default function FinancePage({ theme }) {
             <DailyChart summary={overview.summary} month={month} />
 
             <div className="grid gap-3 lg:grid-cols-2">
-              <Classification summary={overview.summary} filter={filter} onFilter={setFilter} />
+              <div className="space-y-3">
+                <Classification summary={overview.summary} filter={filter} onFilter={setFilter} />
+                <AutoDebits
+                  items={overview.auto_debits ?? []}
+                  onAdd={() => setAutoDebitEditor({ item: null })}
+                  onEdit={(item) => setAutoDebitEditor({ item })}
+                  onRemove={askRemoveAutoDebit}
+                />
+              </div>
               <div className="space-y-3">
                 <Budgets
                   budgets={overview.budgets}
@@ -1230,6 +1372,15 @@ export default function FinancePage({ theme }) {
         onClose={() => setEditor(null)}
         onSaved={onSaved}
       />
+
+      {autoDebitEditor && overview && (
+        <AutoDebitDialog
+          item={autoDebitEditor.item}
+          overview={overview}
+          onClose={closeAutoDebit}
+          onSaved={onAutoDebitSaved}
+        />
+      )}
 
       <ConfirmDialog
         open={pending !== null}
