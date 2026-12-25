@@ -50,6 +50,11 @@ Categories are editable, and renaming one updates every past transaction so hist
 
 Deleting is a two-step with a way back: confirm first, then a toast with **UNDO**. Deleted transactions are soft-deleted and restorable by code.
 
+<p align="center">
+  <img src="readme-images/example-delete-transaction.png" width="49%" alt="Delete confirmation" />
+  <img src="readme-images/example-toastmessage-transation-deletion-on-success.png" width="42%" alt="Undo toast" />
+</p>
+
 ### Report emails
 
 Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and a **monthly report** (the 1st, covering last month) by email, on by default and switched off from the **report emails** card on the Finance page. Each email is drawn in the reader's own skin and mode, with charts embedded as images and the full report attached as a PDF:
@@ -61,15 +66,17 @@ Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and 
 
 The figures all come from the same SQLite aggregation as the dashboard. The model gets them, plus the period's transactions, and a small exact calculator (`calc_sum`, `calc_difference`, `calc_percent_change`, `calc_share`, `calc_average`, `calc_ratio`). It may not do arithmetic itself: every number in its text must appear in the facts or in a calculator result, and any sentence with a number from anywhere else is dropped before the email is built (`src/llm/finance_report.py`).
 
-Mail goes out over SMTP through [Sender.net](https://www.sender.net/)'s free plan from `reports@zhanliang.dev`, a domain verified with SPF, DKIM and DMARC. Set in `.env`:
+Mail goes out over SMTP from the owner's Gmail account, which is free and needs no domain. Turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and set in `.env`:
 
 ```
-KAIROS_SMTP_HOST=smtp.sender.net
+KAIROS_SMTP_HOST=smtp.gmail.com
 KAIROS_SMTP_PORT=587
-KAIROS_SMTP_USER=...
+KAIROS_SMTP_USER=you@gmail.com
 KAIROS_SMTP_PASSWORD=...
-KAIROS_MAIL_FROM=Kairos <reports@zhanliang.dev>
+KAIROS_MAIL_FROM=Kairos <you@gmail.com>
 ```
+
+Gmail keeps a copy of every report in the account's Sent folder, which the terms tell users. Any other SMTP server works by changing the same five lines.
 
 A `kairos-reports` Task Scheduler task runs `scripts/send_reports.py` daily at 08:00 (and on wake if the PC was off). Each run skips anyone who has not accepted the current terms and sends only what is due, within a catch-up window of 3 days (weekly) or 5 (monthly), and the delivery log in each ledger makes a period go out at most once. Register it once from an elevated PowerShell:
 
@@ -78,11 +85,6 @@ powershell -ExecutionPolicy Bypass -File scripts/register_reports_task.ps1
 ```
 
 Useful by hand: `--dry-run` (what would be sent), `--user EMAIL --kind weekly --force` (send now), and `--preview` (every skin as HTML and PDF in `data/report-previews/`, from a copy of the owner's ledger).
-
-<p align="center">
-  <img src="readme-images/example-delete-transaction.png" width="49%" alt="Delete confirmation" />
-  <img src="readme-images/example-toastmessage-transation-deletion-on-success.png" width="42%" alt="Undo toast" />
-</p>
 
 ---
 

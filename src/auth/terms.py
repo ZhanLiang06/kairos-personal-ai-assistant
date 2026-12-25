@@ -6,4 +6,4 @@ that text changes in a way people should agree to again: everyone whose
 accepted version differs is asked to accept on their next visit.
 """
 
-TERMS_VERSION = "2026-12-21"
+TERMS_VERSION = "2026-12-25"

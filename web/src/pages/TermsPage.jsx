@@ -10,7 +10,7 @@ import { routeLinkProps } from "../lib/router.js";
  * TERMS_VERSION in src/auth/terms.py, and the date below to match. Everyone
  * is then asked to accept again on their next visit.
  */
-export const TERMS_TEXT_VERSION = "2026-12-21";
+export const TERMS_TEXT_VERSION = "2026-12-25";
 
 export function TermsText() {
   return (
@@ -39,7 +39,10 @@ export function TermsText() {
           The owner administers that computer and can technically access the files on it. They will
           only do so to keep Kairos running, to fix a problem you report, or when you ask.
         </li>
-        <li>Your data is not sold or shared with anyone, except the AI processing below.</li>
+        <li>
+          Your data is not sold or shared with anyone, except for the AI processing and report
+          emails described below.
+        </li>
         <li>You can ask the owner to delete your account and everything in your folder at any time.</li>
       </ul>
 
@@ -74,8 +77,13 @@ export function TermsText() {
           email.
         </li>
         <li>
-          Reports are sent through Sender.net, an email delivery service, which receives them only
-          to deliver them. The short summary and analysis in each report are written by Google&rsquo;s
+          Reports are sent from the owner&rsquo;s own Gmail account, so Google handles them and a
+          copy of each one stays in the owner&rsquo;s Sent folder. The owner will only open those
+          copies for the reasons given under &ldquo;Your data&rdquo;, and will delete them if you
+          ask.
+        </li>
+        <li>
+          The short summary and analysis in each report are written by Google&rsquo;s
           Gemini model from your figures for that period.
         </li>
         <li>No report is sent for a period with no transactions.</li>

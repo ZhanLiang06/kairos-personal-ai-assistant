@@ -1,14 +1,14 @@
 """
 Sending mail over SMTP, configured entirely from `.env`.
 
-The provider is Sender.net's transactional SMTP today, but nothing here knows
-that: any SMTP relay works by changing these settings.
+The provider is the owner's Gmail account today, but nothing here knows that:
+any SMTP server works by changing these settings.
 
-    KAIROS_SMTP_HOST      smtp.sender.net
-    KAIROS_SMTP_PORT      587 (STARTTLS); 2525 if 587 is blocked; 465 for implicit TLS
-    KAIROS_SMTP_USER      the SMTP user's name
-    KAIROS_SMTP_PASSWORD  its password (not the REST API token)
-    KAIROS_MAIL_FROM      Kairos <reports@zhanliang.dev>, on the domain verified with the provider
+    KAIROS_SMTP_HOST      smtp.gmail.com
+    KAIROS_SMTP_PORT      587 (STARTTLS); 465 for implicit TLS
+    KAIROS_SMTP_USER      the full Gmail address
+    KAIROS_SMTP_PASSWORD  a Google app password, not the account's own password
+    KAIROS_MAIL_FROM      Kairos <the same Gmail address>
 
 The connection is always encrypted: implicit TLS on 465, STARTTLS otherwise,
 and a server that will not upgrade is an error rather than a plaintext send.
@@ -95,11 +95,11 @@ def describe_error(error: Exception) -> str:
     if isinstance(error, MailNotConfigured):
         return str(error)
     if isinstance(error, smtplib.SMTPAuthenticationError):
-        return "The mail server rejected the SMTP username or password."
+        return "The mail server rejected the SMTP username or password (Gmail needs an app password)."
     if isinstance(error, smtplib.SMTPRecipientsRefused):
         return "The mail server refused the recipient address."
     if isinstance(error, smtplib.SMTPSenderRefused):
-        return "The mail server refused the sender address; check KAIROS_MAIL_FROM is on the verified domain."
+        return "The mail server refused the sender address; check KAIROS_MAIL_FROM is an address this account may send from."
     if isinstance(error, (TimeoutError, OSError)) and not isinstance(error, smtplib.SMTPException):
         return f"Could not reach the mail server ({type(error).__name__})."
     return f"{type(error).__name__}: {str(error)[:200]}"
