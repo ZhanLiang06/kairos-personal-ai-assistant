@@ -60,11 +60,18 @@ def load_settings() -> SmtpSettings:
 
     from src.notify.render import display_sender
 
+    host = os.environ["KAIROS_SMTP_HOST"].strip()
+    password = os.environ["KAIROS_SMTP_PASSWORD"].strip()
+    if host.lower() == "smtp.gmail.com":
+        # Google shows an app password in four groups, and copying it can bring
+        # non-breaking spaces along, which smtplib cannot encode.
+        password = "".join(password.split())
+
     return SmtpSettings(
-        host=os.environ["KAIROS_SMTP_HOST"].strip(),
+        host=host,
         port=port,
         user=os.environ["KAIROS_SMTP_USER"].strip(),
-        password=os.environ["KAIROS_SMTP_PASSWORD"].strip(),
+        password=password,
         sender=display_sender(os.environ["KAIROS_MAIL_FROM"].strip()),
     )
 
@@ -96,6 +103,8 @@ def describe_error(error: Exception) -> str:
         return str(error)
     if isinstance(error, smtplib.SMTPAuthenticationError):
         return "The mail server rejected the SMTP username or password (Gmail needs an app password)."
+    if isinstance(error, UnicodeEncodeError):
+        return "The SMTP username, password or an address has a character the mail server cannot accept; retype it in .env."
     if isinstance(error, smtplib.SMTPRecipientsRefused):
         return "The mail server refused the recipient address."
     if isinstance(error, smtplib.SMTPSenderRefused):

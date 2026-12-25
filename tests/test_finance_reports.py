@@ -479,6 +479,26 @@ def test_sender_gets_a_display_name(smtp_env):
     assert mailer.load_settings().sender == "Kairos <reports@example.test>"
 
 
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [("smtp.gmail.com", "abcdefghijklmnop"), ("smtp.example.test", "abcd\u00a0efgh ijkl mnop")],
+)
+def test_only_a_gmail_app_password_loses_its_spaces(smtp_env, monkeypatch: pytest.MonkeyPatch, host, expected):
+    from src.notify import mailer
+
+    monkeypatch.setenv("KAIROS_SMTP_HOST", host)
+    monkeypatch.setenv("KAIROS_SMTP_PASSWORD", " abcd\u00a0efgh ijkl mnop ")
+    assert mailer.load_settings().password == expected
+
+
+def test_a_character_smtp_cannot_send_is_explained():
+    from src.notify import mailer
+
+    with pytest.raises(UnicodeEncodeError) as caught:
+        "pass\u00a0word".encode("ascii")
+    assert "retype it in .env" in mailer.describe_error(caught.value)
+
+
 # --- The runner -----------------------------------------------------
 
 
