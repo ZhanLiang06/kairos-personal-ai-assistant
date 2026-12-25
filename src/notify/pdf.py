@@ -1,7 +1,7 @@
 """
 The report as an A4 PDF, in the reader's skin, attached to every report email.
 
-Page one opens with the AI summary, then the headline, comparisons and
+Page one opens with the AI summary, then the headline, comparison and
 charts; page two is the category pie and every category and subcategory; and on monthly reports page three the budgets and
 goal. reportlab is pure Python, so this needs nothing installed beyond the
 package itself. Emoji are left out because the embedded faces have none.
@@ -33,7 +33,7 @@ from reportlab.platypus import (
 from src.finance.money import format_minor_units
 from src.finance.reports import FinanceReport
 from src.notify import charts
-from src.notify.render import comparisons, money
+from src.notify.render import change_text, money
 from src.notify.skins import FONT_DIR, Skin
 
 MARGIN = 18 * mm
@@ -152,11 +152,13 @@ def render_pdf(report: FinanceReport, skin: Skin, test: bool = False) -> bytes:
         )
         story += [Spacer(0, 6), lead]
     story += [Spacer(0, 12), _label(skin, st, "spent"), Paragraph(_escape(money(report, report.total_expense_minor)), st.big)]
-    for index, (text, change) in enumerate(comparisons(report)):
-        tone = "muted" if not change else ("pace-over" if change > 0 else "pace-good")
+    change = change_text(report)
+    if change:
+        percent = report.expense_change_percent
+        tone = "muted" if not percent else ("pace-over" if percent > 0 else "pace-good")
         # The embedded faces have no triangle glyphs; a sign reads the same.
-        text = text.replace("▲ ", "+").replace("▼ ", "-")
-        story.append(Paragraph(_escape(text), ParagraphStyle(f"chg{index}", parent=st.num, alignment=0, textColor=st.c(tone))))
+        change = change.replace("▲ ", "+").replace("▼ ", "-")
+        story.append(Paragraph(_escape(change), ParagraphStyle("chg", parent=st.num, alignment=0, textColor=st.c(tone))))
     story.append(Spacer(0, 12))
 
     stats = [
@@ -166,14 +168,11 @@ def render_pdf(report: FinanceReport, skin: Skin, test: bool = False) -> bytes:
         ("per day", money(report, report.average_daily_expense_minor)),
         (report.previous_label, money(report, report.previous_expense_minor)),
     ]
-    if report.average_week_expense_minor is not None:
-        stats.append((f"{report.average_weeks}-week average", money(report, report.average_week_expense_minor)))
-    stat_rows = []
-    for index in range(0, len(stats), 4):
-        chunk = stats[index : index + 4] + [("", "")] * (4 - len(stats[index : index + 4]))
-        stat_rows.append([_label(skin, st, name) if name else "" for name, _ in chunk])
-        stat_rows.append([Paragraph(_escape(v), ParagraphStyle("sv", parent=st.num, alignment=0)) if v else "" for _, v in chunk])
-    stat_table = Table(stat_rows, colWidths=[CONTENT_WIDTH / 4] * 4)
+    stat_rows = [
+        [_label(skin, st, name) for name, _ in stats],
+        [Paragraph(_escape(value), ParagraphStyle("sv", parent=st.num, alignment=0)) for _, value in stats],
+    ]
+    stat_table = Table(stat_rows, colWidths=[CONTENT_WIDTH / len(stats)] * len(stats))
     stat_table.setStyle(
         TableStyle(
             [

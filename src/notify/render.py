@@ -61,21 +61,10 @@ def _change_phrase(change, against: str) -> str:
     return f"{arrow} {abs(change)}% vs {against}"
 
 
-def comparisons(report: FinanceReport):
-    """(text, change) for each comparison the report makes, most direct first."""
-    items = []
-    if report.expense_change_percent is not None:
-        items.append((_change_phrase(report.expense_change_percent, report.previous_label), report.expense_change_percent))
-    if report.average_change_percent is not None:
-        against = f"your {report.average_weeks}-week average"
-        items.append((_change_phrase(report.average_change_percent, against), report.average_change_percent))
-    return items
-
-
 def change_text(report: FinanceReport) -> str | None:
-    """The comparison with the previous period, for subjects and previews."""
-    items = comparisons(report)
-    return items[0][0] if items and report.expense_change_percent is not None else None
+    """The comparison with the previous period, or None when it had no spending."""
+    change = report.expense_change_percent
+    return None if change is None else _change_phrase(change, report.previous_label)
 
 
 def _change_color(change, skin: Skin) -> str:
@@ -169,40 +158,39 @@ def _header(h: _Html) -> str:
 
 def _headline(h: _Html) -> str:
     skin, report = h.skin, h.report
-    pills = "".join(
-        f'<span style="display:inline-block;margin:0 6px 6px 0;font-family:{h.font("data")};font-size:12px;line-height:18px;'
-        f'padding:3px 10px;border:1px solid {_change_color(change, skin)};color:{_change_color(change, skin)};'
-        f'border-radius:{h.small_radius};">{escape(text)}</span>'
-        for text, change in comparisons(report)
-    )
+    change = change_text(report)
+    pill = ""
+    if change:
+        color = _change_color(report.expense_change_percent, skin)
+        pill = (
+            f'<span style="display:inline-block;font-family:{h.font("data")};font-size:12px;line-height:18px;'
+            f'padding:3px 10px;border:1px solid {color};color:{color};border-radius:{h.small_radius};">{escape(change)}</span>'
+        )
     stats = [
         ("income", money(report, report.total_income_minor)),
         ("transactions", str(report.transaction_count)),
         ("per day", money(report, report.average_daily_expense_minor)),
         (report.previous_label, money(report, report.previous_expense_minor)),
     ]
-    if report.average_week_expense_minor is not None:
-        stats.append((f"{report.average_weeks}-week average", money(report, report.average_week_expense_minor)))
 
     def cell(name: str, value: str) -> str:
         return (
-            f'<td width="33%" valign="top" style="padding:12px 12px 12px 0;border-top:1px solid {skin["line"]};">'
+            f'<td width="50%" valign="top" style="padding:12px 12px 12px 0;border-top:1px solid {skin["line"]};">'
             f"{h.label(name)}"
             f'<div style="font-family:{h.font("data")};font-size:14px;line-height:20px;color:{skin["text"]};'
             f'font-variant-numeric:tabular-nums;padding-top:2px;">{escape(value)}</div></td>'
         )
 
-    rows = []
-    for index in range(0, len(stats), 3):
-        chunk = stats[index : index + 3]
-        filler = '<td width="33%"></td>' * (3 - len(chunk))
-        rows.append(f"<tr>{''.join(cell(name, value) for name, value in chunk)}{filler}</tr>")
+    rows = [
+        f"<tr>{''.join(cell(name, value) for name, value in stats[index : index + 2])}</tr>"
+        for index in range(0, len(stats), 2)
+    ]
 
     return h.section(
         h.label("spent")
         + f'<div style="font-family:{h.font("display")};font-size:38px;line-height:46px;font-weight:700;'
         f'color:{skin["text"]};font-variant-numeric:tabular-nums;">{escape(money(report, report.total_expense_minor))}</div>'
-        + (f'<div style="padding:8px 0 10px 0;">{pills}</div>' if pills else '<div style="height:16px;"></div>')
+        + (f'<div style="padding:8px 0 10px 0;">{pill}</div>' if pill else '<div style="height:16px;"></div>')
         + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{"".join(rows)}</table>',
         top=18,
     )
@@ -442,11 +430,10 @@ def render_text(report: FinanceReport, test: bool = False) -> str:
     if report.summary:
         lines += [report.summary, ""]
     lines.append(f"Spent: {money(report, report.total_expense_minor)}")
-    for text, _ in comparisons(report):
-        lines.append(f"       {text}")
+    change = change_text(report)
+    if change:
+        lines.append(f"       {change}")
     lines.append(f"{report.previous_label.capitalize()}: {money(report, report.previous_expense_minor)}")
-    if report.average_week_expense_minor is not None:
-        lines.append(f"{report.average_weeks}-week average: {money(report, report.average_week_expense_minor)}")
     lines += [
         f"Income: {money(report, report.total_income_minor)}",
         f"Transactions: {report.transaction_count}",

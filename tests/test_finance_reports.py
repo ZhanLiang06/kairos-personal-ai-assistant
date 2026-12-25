@@ -243,11 +243,6 @@ def test_weekly_report_figures_match_the_summary(ledger: Path):
     assert report.summary == "Spending was steady."
     assert report.analysis == ("Food led the week.",)
     assert report.budgets == () and report.goal is None
-    # The ledger starts in June, so the average covers the 6 weeks before 20 July.
-    assert report.average_weeks == 6
-    # 40.00 + 10.00 over 6 weeks = 8.33
-    assert report.average_week_expense_minor == 833
-    assert report.average_change_percent == Decimal("500.2")
 
 
 def test_monthly_report_has_budgets_and_goal(ledger: Path):
@@ -270,11 +265,6 @@ def test_failed_ai_leaves_its_text_out(ledger: Path, monkeypatch: pytest.MonkeyP
     assert report.summary == "" and report.analysis == () and report.narrated is False
 
 
-def test_monthly_report_has_no_average_week(ledger: Path):
-    report = build_report("monthly", date(2026, 7, 1), date(2026, 7, 31), db_path=ledger)
-    assert report.average_week_expense_minor is None and report.average_change_percent is None
-
-
 def test_facts_carry_figures_comparisons_and_transactions(ledger: Path):
     from src.finance.reports import report_facts
 
@@ -282,7 +272,8 @@ def test_facts_carry_figures_comparisons_and_transactions(ledger: Path):
     facts = report_facts(report, ledger)
     assert "Total expense: MYR 50.00" in facts
     assert "Change vs last week: +400.0%" in facts
-    assert "Average weekly expense over the previous 6 weeks: MYR 8.33" in facts
+    # Last week is the only comparison: no average over earlier weeks.
+    assert [line for line in facts.splitlines() if "average" in line.lower()] == ["Average expense per day: MYR 7.14"]
     assert "2026-07-22 Wed: MYR 4.50" in facts
     assert "Transport: MYR 4.50" in facts
     assert "2026-07-27" not in facts  # next week's transaction stays out

@@ -59,7 +59,7 @@ Deleting is a two-step with a way back: confirm first, then a toast with **UNDO*
 
 Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and a **monthly report** (the 1st, covering last month) by email, on by default and switched off from the **report emails** card on the Finance page. Each email is drawn in the reader's own skin and mode, with charts embedded as images and the full report attached as a PDF:
 
-- an AI **summary** at the top, then the total with comparisons (last week and the average of up to 8 earlier weeks for the weekly report; last month for the monthly one);
+- an AI **summary** at the top, then the total compared with the previous week or month;
 - spend by day, a running total against last month (monthly), a category pie chart and category bars;
 - budgets and the monthly goal (monthly);
 - a short AI **analysis** at the end.

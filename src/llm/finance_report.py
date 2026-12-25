@@ -122,7 +122,7 @@ Arithmetic rule, absolute: never calculate anything yourself, not even a simple 
 When you are done, reply with only a JSON object, no Markdown fences:
 {"summary": "...", "analysis": ["...", "..."]}
 
-summary: one or two plain sentences that open the report: what was spent, and how it compares with the comparison periods given.
+summary: one or two plain sentences that open the report: what was spent, and how it compares with the previous period.
 analysis: 2 to 4 short points, each one sentence. Find what the figures and transactions actually show: what drove the total, concentration in a few large transactions, a day or category that stands out, how the period compares. Be specific, using names and figures.
 
 Style: concise, plain, factual and neutral. It is the person's own money: do not moralise, praise, scold or advise. No greetings, headings or Markdown. Write money with the currency prefix, as in the facts."""

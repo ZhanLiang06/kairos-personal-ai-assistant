@@ -31,10 +31,6 @@ TOP_CATEGORIES = 5
 
 DEFAULT_FRONTEND_URL = "https://kairos.zhanliang.dev"
 
-# The weekly report also compares against the average of this many weeks
-# before it, or fewer when the ledger is younger than that.
-AVERAGE_WEEKS = 8
-
 # Transactions handed to the model with the figures. A month rarely has more;
 # past this the figures alone carry the analysis.
 MAX_FACT_TRANSACTIONS = 250
@@ -127,11 +123,6 @@ class FinanceReport:
     previous_expense_minor: int
     expense_change_percent: Decimal | None  # None when the previous period had no spend
 
-    # Weekly only: the average weekly spend over the weeks before this one.
-    average_week_expense_minor: int | None
-    average_weeks: int
-    average_change_percent: Decimal | None
-
     daily: tuple[tuple[date, int], ...]  # (day, expense) for every day of the period
     previous_daily: tuple[tuple[date, int], ...]  # the previous period, for comparison
     top_categories: tuple[CategoryLine, ...]
@@ -183,32 +174,6 @@ def frontend_link(path: str = "/finance") -> str | None:
     return f"{base}{path}"
 
 
-def _percent_change(previous: int, current: int) -> Decimal | None:
-    if previous == 0:
-        return None
-    change = Decimal(current - previous) * 100 / Decimal(previous)
-    return change.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-
-
-def _average_week(period_start: date, db_path) -> tuple[int | None, int]:
-    """Mean weekly spend over up to AVERAGE_WEEKS weeks before `period_start`."""
-    span = summary.transaction_date_range(db_path)
-    if span is None:
-        return None, 0
-    first_monday = summary.week_bounds(span[0])[0]
-    weeks = min(AVERAGE_WEEKS, (period_start - first_monday).days // 7)
-    if weeks <= 0:
-        return None, 0
-    window = summary.summarize(
-        period_start - timedelta(days=7 * weeks),
-        period_start - timedelta(days=1),
-        fill_empty_days=False,
-        db_path=db_path,
-    )
-    average = Decimal(window.total_expense_minor) / Decimal(weeks)
-    return int(average.to_integral_value(rounding=ROUND_HALF_UP)), weeks
-
-
 def build_report(
     kind: ReportKind,
     period_start: date,
@@ -224,10 +189,6 @@ def build_report(
 
     current, previous = comparison.current, comparison.previous
     total = current.total_expense_minor
-
-    average_week, average_weeks = (None, 0)
-    if kind == "weekly":
-        average_week, average_weeks = _average_week(period_start, db_path)
 
     spending = [entry for entry in current.by_category if entry.expense_minor > 0]
     categories = tuple(
@@ -288,11 +249,6 @@ def build_report(
         average_daily_expense_minor=current.average_daily_expense_minor,
         previous_expense_minor=previous.total_expense_minor,
         expense_change_percent=comparison.expense_change_percent,
-        average_week_expense_minor=average_week,
-        average_weeks=average_weeks,
-        average_change_percent=(
-            _percent_change(average_week, total) if average_week is not None else None
-        ),
         daily=tuple((entry.day, entry.expense_minor) for entry in current.daily_totals),
         previous_daily=tuple((entry.day, entry.expense_minor) for entry in previous.daily_totals),
         top_categories=categories[:TOP_CATEGORIES],
@@ -342,13 +298,6 @@ def report_facts(report: FinanceReport, db_path: str | Path | None = None) -> st
         lines.append(f"Change vs {report.previous_label}: {report.expense_change_percent:+}%")
     else:
         lines.append(f"Change vs {report.previous_label}: no spending {report.previous_label}")
-    if report.average_week_expense_minor is not None:
-        lines.append(
-            f"Average weekly expense over the previous {report.average_weeks} weeks: "
-            f"{money(report.average_week_expense_minor)}"
-        )
-        if report.average_change_percent is not None:
-            lines.append(f"Change vs the average week: {report.average_change_percent:+}%")
 
     if report.all_categories:
         lines += ["", "Expense by category (share of total, transactions):"]
