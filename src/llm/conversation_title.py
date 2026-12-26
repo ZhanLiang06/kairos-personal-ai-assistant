@@ -8,6 +8,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 
 from src.llm.langchain_agent import MODEL_NAME
+from src.usage.recorder import UsageRecorder
 
 
 TITLE_MODEL_NAME = os.environ.get("CONVERSATION_TITLE_MODEL", MODEL_NAME)
@@ -66,6 +67,7 @@ def build_title_model():
     model = ChatGoogleGenerativeAI(
         model=TITLE_MODEL_NAME,
         temperature=0.1,
+        callbacks=[UsageRecorder("title", TITLE_MODEL_NAME)],
     )
     return model.with_structured_output(GeneratedConversationTitle)
 

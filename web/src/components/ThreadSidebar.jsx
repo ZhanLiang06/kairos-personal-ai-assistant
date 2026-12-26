@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { relativeDay } from "../lib/format.js";
 import { routeLinkProps } from "../lib/router.js";
+import { sectionsFor } from "../lib/sections.js";
 
 /**
  * Threads live on the left, where a reading eye starts. It is a permanent
@@ -45,18 +46,13 @@ function ThreadRow({ thread, active, onOpen, onDelete }) {
   );
 }
 
-const SECTIONS = [
-  { href: "/", label: "chat", glyph: "▚", hint: "ask, plan, recall" },
-  { href: "/finance", label: "finance", glyph: "▤", hint: "spend, budgets, goals" },
-];
-
 /** Where you are in the app, above the list of what you have said. */
-function SectionNav({ path, navigate, theme }) {
+function SectionNav({ path, navigate, theme, me }) {
   return (
     <nav className="mb-3" aria-label="Sections">
       <p className="label mb-1.5 px-1">{theme === "edgerunner" ? "sectors" : "sections"}</p>
       <div className="space-y-1">
-        {SECTIONS.map((section) => {
+        {sectionsFor(me).map((section) => {
           const active = path === section.href;
           return (
             <a
@@ -100,10 +96,10 @@ function SectionNav({ path, navigate, theme }) {
   );
 }
 
-function SidebarBody({ threads, activeId, onOpen, onDelete, onNew, navigate, path, theme }) {
+function SidebarBody({ threads, activeId, onOpen, onDelete, onNew, navigate, path, theme, me }) {
   return (
     <>
-      <SectionNav path={path} navigate={navigate} theme={theme} />
+      <SectionNav path={path} navigate={navigate} theme={theme} me={me} />
 
       <button type="button" onClick={onNew} className="btn btn--accent mb-3 w-full">
         new thread

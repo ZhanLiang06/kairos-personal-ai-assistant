@@ -5,7 +5,8 @@ import { API_BASE_URL, CLIENT_ID } from "./api.js";
  * Live updates from the user's other devices.
  *
  * One EventSource per tab listens on GET /api/events. The server announces
- * which topics changed ("finance", "conversations", "calendar") and each
+ * which topics changed ("finance", "conversations", "calendar", and
+ * "usage" for the owner) and each
  * subscriber refetches its own data. src/api/live.py is the other half.
  *
  * Phones suspend background tabs and drop the connection, and the browser's
@@ -14,7 +15,7 @@ import { API_BASE_URL, CLIENT_ID } from "./api.js";
  * everything may have changed. A refetch is cheap; stale numbers are not.
  */
 
-const ALL_TOPICS = ["finance", "conversations", "calendar"];
+const ALL_TOPICS = ["finance", "conversations", "calendar", "usage"];
 const listeners = new Set();
 let source = null;
 let opened = false;

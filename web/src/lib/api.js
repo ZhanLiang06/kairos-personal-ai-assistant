@@ -99,6 +99,16 @@ export const deleteConversation = (id) => request(`/conversations/${id}`, { meth
 export const renameConversation = (id, title) =>
   request(`/conversations/${id}/title`, { method: "PATCH", ...json({ title }) });
 
+/* --- token usage, owner only ---------------------------------------------- */
+
+/** Totals, breakdowns, running calls and the latest calls, in one snapshot. */
+export const getUsage = ({ range, user, feature, limit }) => {
+  const query = new URLSearchParams({ range, limit });
+  if (user) query.set("user", user);
+  if (feature) query.set("feature", feature);
+  return request(`/api/usage?${query}`);
+};
+
 /* --- calendar ------------------------------------------------------------ */
 
 export const getToday = () => request("/api/calendar/today");

@@ -47,7 +47,7 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def client(data_dir: Path, signing_key, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     from src.api import main
 
-    def fake_agent(message, history=None, runtime_context=None, images=None):
+    def fake_agent(message, history=None, runtime_context=None, images=None, conversation_id=None):
         # Reads the current user from inside the stream, which Starlette runs
         # on worker threads: proves the user travels with the request.
         time.sleep(0.05)

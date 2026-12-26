@@ -33,6 +33,7 @@ from langchain_core.tools import tool
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from src.llm.langchain_agent import MODEL_NAME, message_text
+from src.usage.recorder import UsageRecorder
 
 
 REPORT_MODEL_NAME = os.environ.get("FINANCE_REPORT_MODEL", MODEL_NAME)
@@ -64,6 +65,7 @@ def build_report_model():
     return ChatGoogleGenerativeAI(
         model=REPORT_MODEL_NAME,
         temperature=0.2,
+        callbacks=[UsageRecorder("finance", REPORT_MODEL_NAME)],
     )
 
 

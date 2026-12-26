@@ -7,6 +7,7 @@ import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import { useToast } from "./components/Toast.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
 import FinancePage from "./pages/FinancePage.jsx";
+import UsagePage from "./pages/UsagePage.jsx";
 import { deleteConversation, disconnectCalendar, listConversations, saveReportSettings } from "./lib/api.js";
 import { useContextData } from "./lib/useContextData.js";
 import { useLiveUpdates } from "./lib/live.js";
@@ -118,6 +119,8 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
   }, [pendingThread, conversationId, refreshThreads, toast]);
 
   const onFinance = path === "/finance";
+  // For anyone else the address is just the chat page; the API refuses them too.
+  const onUsage = path === "/usage" && me.role === "owner";
 
   return (
     <div className="flex h-full">
@@ -134,6 +137,7 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
         navigate={navigate}
         path={path}
         theme={theme}
+        me={me}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -149,7 +153,7 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
           me={me}
           onDisconnectCalendar={() => setConfirmDisconnect(true)}
           rail={
-            !onFinance && conversationId ? (
+            !onFinance && !onUsage && conversationId ? (
               <ContextRail today={context.today} overview={context.overview} />
             ) : null
           }
@@ -157,6 +161,8 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
 
         {onFinance ? (
           <FinancePage theme={theme} />
+        ) : onUsage ? (
+          <UsagePage />
         ) : (
           <ChatPage
             theme={theme}

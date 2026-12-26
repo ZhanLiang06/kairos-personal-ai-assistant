@@ -25,6 +25,7 @@ from rich import print as rprint
 
 from src.api.attachments import Attachment, load_attachment_base64
 from src.llm.langchain_agent import MODEL_NAME
+from src.usage.recorder import UsageRecorder
 
 DIGEST_MODEL_NAME = os.environ.get("IMAGE_DIGEST_MODEL", MODEL_NAME)
 MAX_DIGEST_LENGTH = 4_000
@@ -103,6 +104,7 @@ def build_digest_model():
         model=DIGEST_MODEL_NAME,
         # Transcription is not a creative task; drift here is a misread total.
         temperature=0.0,
+        callbacks=[UsageRecorder("image", DIGEST_MODEL_NAME)],
     )
     return model.with_structured_output(ImageDigest)
 

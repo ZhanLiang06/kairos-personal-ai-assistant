@@ -25,12 +25,14 @@ from src.api.finance import router as finance_router
 from src.api.integrations import router as integrations_router
 from src.api.live import ChangeNotifyMiddleware, notify, router as live_router
 from src.api.reports import router as reports_router
+from src.api.usage import router as usage_router
 from src.auth.middleware import AuthMiddleware
 from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
 from src.llm.conversation_context import build_conversation_context
 from src.llm.image_digest import describe_attachments
 from src.llm.conversation_title import generate_conversation_title
 from src.logging.agent_event_log import append_agent_event
+from src.usage.recorder import usage_context
 
 from src.db.conver_sqlite import (
     add_assistant_message,
@@ -99,6 +101,7 @@ app.include_router(calendar_router)
 app.include_router(attachment_router)
 app.include_router(integrations_router)
 app.include_router(live_router)
+app.include_router(usage_router)
 
 class ChatRequest(BaseModel):
     # An image can be the whole message -- a pasted receipt asks its own
@@ -178,7 +181,8 @@ def _generate_and_store_conversation_title(
     conversation_id: str,
     first_user_message: str,
 ) -> str | None:
-    generated_title = generate_conversation_title(first_user_message)
+    with usage_context(conversation_id):
+        generated_title = generate_conversation_title(first_user_message)
     if update_generated_conversation_title(conversation_id, generated_title):
         return generated_title
 
@@ -265,7 +269,8 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                     "code": "reading_images",
                     "message": f"Reading {len(attachments)} image(s)",
                 })
-                describe_attachments(attachments)
+                with usage_context(conversation_id):
+                    describe_attachments(attachments)
                 yield _sse_event("status", {
                     "code": "images_read",
                     "message": "Images read",
@@ -297,6 +302,7 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 history=history,
                 runtime_context=runtime_context,
                 images=image_blocks(attachments),
+                conversation_id=conversation_id,
             ):
                 append_agent_event(agent_event)
                 print(agent_event)

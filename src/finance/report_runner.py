@@ -19,6 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
+from src.auth.context import acting_as
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import User, list_users
 from src.finance.auto_debit import post_due
@@ -101,7 +102,9 @@ def run_due_reports(
             outcomes.append(Outcome(user.email, "-", None, "skipped", "has not accepted the current terms"))
             continue
         try:
-            outcomes += _run_for_user(user, today, dry_run, only_kind, force, send)
+            # No request here to say whose tokens the report's AI text uses.
+            with acting_as(user):
+                outcomes += _run_for_user(user, today, dry_run, only_kind, force, send)
         except Exception as error:  # one user's problem must not stop the rest
             outcomes.append(Outcome(user.email, "-", None, "failed", mailer.describe_error(error)))
 

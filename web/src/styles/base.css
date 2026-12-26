@@ -178,6 +178,26 @@
   --scrim: rgb(251 233 241 / 0.8);
 }
 
+/* --- chart series ---------------------------------------------------------
+   Four fixed identity colours, the same in every skin. They were checked
+   together for colour-blind separation against each skin's surface, so change
+   them as a set or not at all. The last two are pale on white: anything using
+   them there also needs a label or a table.
+   -------------------------------------------------------------------------- */
+[data-mode="dark"] {
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+}
+
+[data-mode="light"] {
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+}
+
 /* --- metrics shared by both skins ----------------------------------------
    A theme switch changes the type families, and different families have
    different x-heights, cap-heights and advance widths. Left alone, that moves

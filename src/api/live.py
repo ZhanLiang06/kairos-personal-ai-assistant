@@ -14,6 +14,8 @@ Topics:
 - `conversations`: the thread list or a thread's messages. Carries
   `conversation_id` when one thread is meant.
 - `calendar`: the calendar connection or its events.
+- `usage`: a model call started or finished, any user's. Owner only, sent by
+  `notify_owners`.
 
 The bus lives in this process's memory. That fits how Kairos runs: one
 uvicorn process behind the tunnel. A second worker would need a shared
@@ -35,6 +37,7 @@ from fastapi.responses import StreamingResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.auth.context import current_user, current_user_or_none
+from src.auth.users import get_user
 
 TOPICS = ("finance", "conversations", "calendar")
 
@@ -84,6 +87,10 @@ class ChangeBus:
                 # That stream's loop has closed; its unsubscribe is on the way.
                 pass
 
+    def subscribed_users(self) -> list[str]:
+        with self._lock:
+            return list(self._subscribers)
+
     def subscriber_count(self, user_id: str) -> int:
         with self._lock:
             return len(self._subscribers.get(user_id, []))
@@ -115,6 +122,14 @@ def notify(*topics: str, conversation_id: str | None = None) -> None:
     if source:
         message["source"] = source
     bus.publish(user.id, message)
+
+
+def notify_owners(*topics: str) -> None:
+    """Announce something about the whole app, whoever caused it, to its owner."""
+    for user_id in bus.subscribed_users():
+        user = get_user(user_id)
+        if user is not None and user.is_owner:
+            bus.publish(user_id, {"topics": sorted(set(topics))})
 
 
 def _topics_for(method: str, path: str) -> tuple[list[str], str | None]:

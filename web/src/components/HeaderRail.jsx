@@ -1,16 +1,12 @@
 import AccountMenu from "./AccountMenu.jsx";
 import { ContextRail } from "./ContextStrip.jsx";
 import { routeLinkProps } from "../lib/router.js";
+import { sectionsFor } from "../lib/sections.js";
 
 const THEMES = [
   { id: "telemetry", short: "TLM", full: "telemetry" },
   { id: "edgerunner", short: "EDG", full: "edgerunner" },
   { id: "pink", short: "PNK", full: "pink" },
-];
-
-const SECTIONS = [
-  { href: "/", label: "chat", glyph: "▚" },
-  { href: "/finance", label: "finance", glyph: "▤" },
 ];
 
 export default function HeaderRail({
@@ -71,7 +67,7 @@ export default function HeaderRail({
           sidebar is a drawer below `lg` - finance was otherwise two taps away
           on a phone and invisible until you found the hamburger. */}
       <nav className="seg ml-1 sm:ml-3" aria-label="Sections">
-        {SECTIONS.map((section) => {
+        {sectionsFor(me).map((section) => {
           const active = section.href === path;
           return (
             <a

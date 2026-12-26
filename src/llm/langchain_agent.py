@@ -33,6 +33,7 @@ from src.tools.google_calendar import (
     delete_google_calendar_events,
 )
 from src.tools.finance import FINANCE_TOOLS
+from src.usage.recorder import UsageRecorder
 load_dotenv()
 
 
@@ -92,7 +93,11 @@ def build_user_content(
 def build_agent(capabilities: Capabilities | None = None):
     """An agent for the calling user: only their tools, and a prompt about only those."""
     capabilities = capabilities or current_capabilities()
-    llm = ChatGoogleGenerativeAI(model=MODEL_NAME, temperature=1.0)
+    llm = ChatGoogleGenerativeAI(
+        model=MODEL_NAME,
+        temperature=1.0,
+        callbacks=[UsageRecorder("chat", MODEL_NAME)],
+    )
     return create_agent(
         model=llm,
         tools=tools_for(capabilities),
@@ -157,6 +162,7 @@ def stream_agent_events(
     history: Optional[list[BaseMessage]] = None,
     runtime_context: Optional[str] = None,
     images: Optional[list[dict[str, Any]]] = None,
+    conversation_id: Optional[str] = None,
 ) -> Iterator[dict[str, Any]]:
     
     started_at = perf_counter()
@@ -188,7 +194,11 @@ def stream_agent_events(
 
     update_stream = agent.stream(
         {"messages": new_message_list},
-        config={"recursion_limit": MAX_AGENT_STEPS},
+        config={
+            "recursion_limit": MAX_AGENT_STEPS,
+            # Read by UsageRecorder, to tie each model call to this reply.
+            "metadata": {"kairos_conversation_id": conversation_id, "kairos_run_id": run_id},
+        },
         stream_mode="updates"
     )
 

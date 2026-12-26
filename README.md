@@ -61,6 +61,10 @@ Payments that repeat by themselves (a subscription, a loan) are set up once, wee
 
 There is no background scheduler: whatever has come due is recorded just before the ledger is read, by the dashboard, the agent or the daily report run. Dates missed while the server was off are caught up on their own dates, and a unique key per date makes a double entry impossible (`src/finance/auto_debit.py`).
 
+### Token usage (owner only)
+
+`/usage` shows every model call: input, cached, output and thinking tokens, time taken and estimated cost, split by user, by what the call was for, and by model. It updates live while calls run. Tracking lives in `src/usage/` and stores counts, never message text. Prices are in `src/usage/pricing.py`; add a line there when changing models.
+
 ### Report emails
 
 Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and a **monthly report** (the 1st, covering last month) by email, on by default and switched off from the **report emails** card on the Finance page. Each email is drawn in the reader's own skin and mode, with charts embedded as images and the full report attached as a PDF:
@@ -267,6 +271,7 @@ src/
   llm/         agent construction, prompts, conversation context, report narration
   tools/       LangChain tools: obsidian, todos, google_calendar, finance, general
   finance/     service, summary, money, fx, codes, importer — the finance core
+  usage/       token tracking: the call recorder, the log, and model prices
   retrieval/   vault search + folder manifest
   db/          SQLite schemas (conversations, finance) and the Chroma vault store
   logging/     agent event log
