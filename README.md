@@ -339,7 +339,7 @@ uv run uvicorn src.api.main:app --reload --host 127.0.0.1 --port 8000
 
 To have the API start with Windows instead, register the `kairos-api` Task Scheduler task
 once from an elevated PowerShell. It runs at boot, signed in or not, restarts the server if
-it exits, and logs to `data/logs/api.log`:
+it exits, and writes a new `data/logs/api-<date>_<time>.log` at every start:
 
 ```bash
 powershell -ExecutionPolicy Bypass -File scripts/register_api_task.ps1
