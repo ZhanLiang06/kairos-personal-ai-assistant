@@ -10,7 +10,7 @@ import { routeLinkProps } from "../lib/router.js";
  * TERMS_VERSION in src/auth/terms.py, and the date below to match. Everyone
  * is then asked to accept again on their next visit.
  */
-export const TERMS_TEXT_VERSION = "2026-12-25";
+export const TERMS_TEXT_VERSION = "2026-12-26";
 
 export function TermsText() {
   return (
@@ -38,6 +38,13 @@ export function TermsText() {
         <li>
           The owner administers that computer and can technically access the files on it. They will
           only do so to keep Kairos running, to fix a problem you report, or when you ask.
+        </li>
+        <li>
+          Kairos keeps a usage record of each AI request: whose it was, when, what it was for
+          (chat, image, title or finance report), which conversation it belonged to, the model,
+          how much text it processed, how long it took, its estimated cost and whether it failed. The
+          owner can see this at any time, live, to keep track of costs. It never includes what you
+          wrote or what the assistant replied. It is stored separately from your folder.
         </li>
         <li>
           Your data is not sold or shared with anyone, except for the AI processing and report
