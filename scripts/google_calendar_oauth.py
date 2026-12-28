@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from src.auth.users import get_owner
-from src.tools.google_calendar import SCOPES
+from src.google_calendar import SCOPES
 from src.userspace import scope_for
 
 load_dotenv()

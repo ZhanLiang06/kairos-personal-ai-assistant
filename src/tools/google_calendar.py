@@ -1,19 +1,13 @@
-from datetime import date, datetime, time, timedelta
-from typing import Literal
+"""The agent's calendar tools. Google itself is reached through `src.google_calendar`."""
 
-from google.auth.exceptions import RefreshError
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
+from datetime import date, datetime, time, timedelta
+from typing import Any, Literal
+
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from src.core.clock import DEFAULT_TIMEZONE
-from src.core.settings import get_settings
-from src.userspace import current_scope
-
-SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
-CALENDAR_ID = get_settings().google_calendar_id
+from src.core.clock import DEFAULT_TIMEZONE, LOCAL_ZONE, utc_now
+from src.google_calendar import CATEGORY_COLOR_ID, GoogleCalendar
 
 CalendarCategory = Literal[
     "career",
@@ -24,16 +18,6 @@ CalendarCategory = Literal[
     "travel",
     "important",
 ]
-
-CATEGORY_COLOR_ID: dict[str, str] = {
-    "career": "9",     # blue
-    "learning": "3",   # purple
-    "personal": "7",   # cyan
-    "finance": "5",    # yellow
-    "health": "10",    # green
-    "travel": "11",    # red
-    "important": "6",  # orange
-}
 
 
 class CalendarEventDraft(BaseModel):
@@ -58,10 +42,6 @@ class CalendarEventDraft(BaseModel):
         if not value or not value.strip():
             raise ValueError("Field cannot be blank.")
         return value.strip()
-
-
-class CreateGoogleCalendarEventInput(CalendarEventDraft):
-    pass
 
 
 class CreateGoogleCalendarEventsInput(BaseModel):
@@ -102,10 +82,22 @@ class ListGoogleCalendarEventsInput(BaseModel):
         description="Maximum events to return.",
     )
 
-class UpdateGoogleCalendarEventPatch(BaseModel):
+
+# Names an event twice, so a stale id cannot change the wrong one. A comment, not
+# a docstring: the model is sent the docstrings of these classes.
+class CalendarEventReference(BaseModel):
     event_id: str = Field(description="Google Calendar event ID from latest list_google_calendar_events result.")
     expected_title: str = Field(description="Current event title from latest list_google_calendar_events result.")
 
+    @field_validator("event_id", "expected_title")
+    @classmethod
+    def not_blank(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("Field cannot be blank.")
+        return value.strip()
+
+
+class UpdateGoogleCalendarEventPatch(CalendarEventReference):
     new_title: str | None = None
     new_event_date: str | None = Field(
         default=None,
@@ -124,13 +116,6 @@ class UpdateGoogleCalendarEventPatch(BaseModel):
     new_description: str | None = None
     new_location: str | None = None
 
-    @field_validator("event_id", "expected_title")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value or not value.strip():
-            raise ValueError("Field cannot be blank.")
-        return value.strip()
-
 
 class UpdateGoogleCalendarEventsInput(BaseModel):
     updates: list[UpdateGoogleCalendarEventPatch]
@@ -148,20 +133,8 @@ class UpdateGoogleCalendarEventsInput(BaseModel):
         return self
 
 
-class DeleteGoogleCalendarEventRef(BaseModel):
-    event_id: str = Field(description="Google Calendar event ID from latest list_google_calendar_events result.")
-    expected_title: str = Field(description="Current event title from latest list_google_calendar_events result.")
-
-    @field_validator("event_id", "expected_title")
-    @classmethod
-    def not_blank(cls, value: str) -> str:
-        if not value or not value.strip():
-            raise ValueError("Field cannot be blank.")
-        return value.strip()
-
-
 class DeleteGoogleCalendarEventsInput(BaseModel):
-    delete_events: list[DeleteGoogleCalendarEventRef]
+    delete_events: list[CalendarEventReference]
     confirmed_by_user: bool = Field(
         default=False,
         description="Required for all Google Calendar deletions.",
@@ -175,257 +148,153 @@ class DeleteGoogleCalendarEventsInput(BaseModel):
             raise ValueError("Deleting calendar events requires explicit user confirmation.")
         return self
 
-class CalendarNotConnected(RuntimeError):
-    """The calling user has no working Google Calendar connection."""
 
-
-RECONNECT_MESSAGE = (
-    "Google Calendar is not connected. "
-    "Connect it from the calendar tile on the Kairos home page."
-)
-
-
-def _load_credentials() -> Credentials:
-    """The calling user's Google credentials, refreshed if they have expired."""
-    token_path = current_scope().google_token
-    if not token_path.exists():
-        raise CalendarNotConnected(RECONNECT_MESSAGE)
-
-    creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
-
-    if creds.expired and creds.refresh_token:
-        try:
-            creds.refresh(Request())
-        except RefreshError as error:
-            # Google refused the refresh token: the user revoked access, or it
-            # expired (after 7 days while the Google app is in Testing). The
-            # token is useless now, so drop it and let the user reconnect.
-            token_path.unlink(missing_ok=True)
-            raise CalendarNotConnected(
-                "The Google Calendar connection has expired or was revoked. "
-                "Reconnect it from the calendar tile on the Kairos home page."
-            ) from error
-
-        token_path.write_text(creds.to_json(), encoding="utf-8")
-
-    if not creds.valid:
-        raise CalendarNotConnected(RECONNECT_MESSAGE)
-
-    return creds
-
-
-def _calendar_service():
-    creds = _load_credentials()
-    return build("calendar", "v3", credentials=creds)
-
-
-def fetch_raw_events(
-    time_min: str,
-    time_max: str,
-    max_results: int = 20,
-) -> list[dict]:
-    """
-    Return raw Google Calendar items for a window.
-
-    The `@tool` functions above format events into prose for the agent to
-    read. The HTTP layer needs the fields themselves, so it calls this
-    instead of parsing that prose back apart.
-    """
-    service = _calendar_service()
-    result = (
-        service.events()
-        .list(
-            calendarId=CALENDAR_ID,
-            timeMin=time_min,
-            timeMax=time_max,
-            maxResults=max_results,
-            singleEvents=True,
-            orderBy="startTime",
-        )
-        .execute()
-    )
-    return result.get("items", [])
-
-
-def _parse_date(value: str) -> date:
-    return date.fromisoformat(value)
+# --- Event times ----------------------------------------------------
 
 
 def _parse_time(value: str) -> time:
+    """Read `HH:MM`, or the wall-clock time of a full ISO date-time."""
     cleaned = value.strip().replace("Z", "+00:00")
     if "T" in cleaned:
-        return datetime.fromisoformat(cleaned).time().replace(tzinfo=None)
+        return datetime.fromisoformat(cleaned).time()
     return time.fromisoformat(cleaned)
 
 
-def _to_rfc3339_bound(value: str | None) -> str | None:
-    if value is None:
-        return None
-
-    value = value.strip()
-    if "T" in value:
-        return value
-
-    parsed_date = _parse_date(value)
-    return datetime.combine(parsed_date, time.min).isoformat() + "+08:00"
+def _day_start(value: str) -> str:
+    """A search bound for Google: a plain date means the start of that day here."""
+    cleaned = value.strip()
+    if "T" in cleaned:
+        return cleaned
+    return datetime.combine(date.fromisoformat(cleaned), time.min, tzinfo=LOCAL_ZONE).isoformat()
 
 
-def _build_event_body(event: CalendarEventDraft) -> dict:
-    resolved_date = _parse_date(event.event_date)
+def _all_day(day: date) -> dict[str, Any]:
+    return {
+        "start": {"date": day.isoformat()},
+        "end": {"date": (day + timedelta(days=1)).isoformat()},
+    }
 
-    body = {
+
+def _timed(day: date, start_time: time, end_time: time | None, timezone: str) -> dict[str, Any]:
+    """Without an end time the event lasts an hour."""
+    start = datetime.combine(day, start_time)
+    end = datetime.combine(day, end_time) if end_time is not None else start + timedelta(hours=1)
+    if end <= start:
+        raise ValueError("The end time must be after the start time.")
+
+    return {
+        "start": {"dateTime": start.isoformat(), "timeZone": timezone},
+        "end": {"dateTime": end.isoformat(), "timeZone": timezone},
+    }
+
+
+# --- What is sent to Google -----------------------------------------
+
+
+def _new_event_body(event: CalendarEventDraft) -> dict[str, Any]:
+    body: dict[str, Any] = {
         "summary": event.title,
         "colorId": CATEGORY_COLOR_ID[event.category],
     }
-
     if event.description:
         body["description"] = event.description
-
     if event.location:
         body["location"] = event.location
 
+    day = date.fromisoformat(event.event_date)
     if event.start_time is None:
-        end_date = resolved_date + timedelta(days=1)
-        body["start"] = {"date": resolved_date.isoformat()}
-        body["end"] = {"date": end_date.isoformat()}
-        return body
+        return body | _all_day(day)
 
-    start_dt = datetime.combine(resolved_date, _parse_time(event.start_time))
+    end_time = _parse_time(event.end_time) if event.end_time is not None else None
+    return body | _timed(day, _parse_time(event.start_time), end_time, event.timezone)
 
-    if event.end_time is None:
-        end_dt = start_dt + timedelta(hours=1)
-    else:
-        end_dt = datetime.combine(resolved_date, _parse_time(event.end_time))
 
-    if end_dt <= start_dt:
-        raise ValueError("end_time must be after start_time.")
+def _changed_event_body(current: dict[str, Any], update: UpdateGoogleCalendarEventPatch) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+    if update.new_title is not None:
+        body["summary"] = update.new_title
+    if update.new_category is not None:
+        body["colorId"] = CATEGORY_COLOR_ID[update.new_category]
+    if update.new_description is not None:
+        body["description"] = update.new_description
+    if update.new_location is not None:
+        body["location"] = update.new_location
 
-    body["start"] = {
-        "dateTime": start_dt.isoformat(),
-        "timeZone": event.timezone,
-    }
-    body["end"] = {
-        "dateTime": end_dt.isoformat(),
-        "timeZone": event.timezone,
-    }
+    if update.new_event_date or update.new_start_time is not None or update.new_end_time is not None:
+        body |= _changed_times(current, update)
+
     return body
 
 
-def _format_event_line(index: int, event: dict) -> str:
-    title = event.get("summary", "(no title)")
-    event_id = event.get("id", "")
-    color_id = event.get("colorId", "default")
-    html_link = event.get("htmlLink", "")
+def _changed_times(current: dict[str, Any], update: UpdateGoogleCalendarEventPatch) -> dict[str, Any]:
+    """The new start and end, keeping whatever the update leaves out."""
+    current_start = current["start"]
+    is_all_day = "date" in current_start
+    start = datetime.fromisoformat(current_start["date"] if is_all_day else current_start["dateTime"])
 
+    day = date.fromisoformat(update.new_event_date) if update.new_event_date else start.date()
+    new_start = _parse_time(update.new_start_time) if update.new_start_time is not None else None
+    new_end = _parse_time(update.new_end_time) if update.new_end_time is not None else None
+
+    if is_all_day and new_start is None:
+        if new_end is not None:
+            raise ValueError("new_end_time cannot be set without new_start_time for an all-day event.")
+        return _all_day(day)
+
+    if new_start is None:
+        new_start = start.time()
+        if new_end is None:
+            new_end = datetime.fromisoformat(current["end"]["dateTime"]).time()
+
+    return _timed(day, new_start, new_end, update.new_timezone)
+
+
+# --- What the agent reads back --------------------------------------
+
+
+def _event_details(index: int, event: dict[str, Any]) -> str:
     start = event.get("start", {})
     end = event.get("end", {})
-
     if "date" in start:
-        when = f"all-day {start.get('date')}"
+        when = f"all-day {start['date']}"
     else:
         when = f"{start.get('dateTime')} -> {end.get('dateTime')}"
 
     return (
-        f"[{index}] {title}\n"
-        f"id: {event_id}\n"
+        f"[{index}] {event.get('summary', '(no title)')}\n"
+        f"id: {event.get('id', '')}\n"
         f"when: {when}\n"
-        f"colorId: {color_id}\n"
-        f"link: {html_link}"
+        f"colorId: {event.get('colorId', 'default')}\n"
+        f"link: {event.get('htmlLink', '')}"
     )
 
-def _title_matches(expected_title: str, actual_title: str) -> bool:
-    return expected_title.strip().lower() == actual_title.strip().lower()
+
+def _outcome(done_heading: str, done: list[str], failed_heading: str, failed: list[str]) -> str:
+    """One event failing does not stop the others, so a result can hold both lists."""
+    parts = []
+    if done:
+        parts.append(f"{done_heading}:\n" + "\n".join(done))
+    if failed:
+        parts.append(f"{failed_heading}:\n" + "\n".join(failed))
+    return "\n\n".join(parts)
 
 
-def _event_start_date(event: dict) -> date:
-    start = event.get("start", {})
-    if "date" in start:
-        return _parse_date(start["date"])
-    date_time = start.get("dateTime", "")
-    return datetime.fromisoformat(date_time.replace("Z", "+00:00")).date()
+def _expected_event(calendar: GoogleCalendar, reference: CalendarEventReference) -> dict[str, Any]:
+    """The event a reference names, refused if its title is not the expected one."""
+    event = calendar.get_event(reference.event_id)
+    title = event.get("summary", "")
+    if reference.expected_title.strip().lower() != title.strip().lower():
+        raise ValueError(
+            f"expected title did not match current title '{title}'. List events again before retrying."
+        )
+    return event
 
 
-def _event_is_all_day(event: dict) -> bool:
-    return "date" in event.get("start", {})
+# --- Tools ----------------------------------------------------------
+#
+# The input models refuse an unconfirmed batch or deletion before a tool runs,
+# so `confirmed_by_user` is not checked again below.
 
-
-def _event_start_time(event: dict) -> time:
-    start = event.get("start", {})
-    date_time = start.get("dateTime")
-    if not date_time:
-        raise ValueError("Cannot reuse a start time from an all-day event.")
-    return datetime.fromisoformat(date_time.replace("Z", "+00:00")).time().replace(tzinfo=None)
-
-
-def _event_end_time(event: dict) -> time:
-    end = event.get("end", {})
-    date_time = end.get("dateTime")
-    if not date_time:
-        raise ValueError("Cannot reuse an end time from an all-day event.")
-    return datetime.fromisoformat(date_time.replace("Z", "+00:00")).time().replace(tzinfo=None)
-
-
-def _build_update_body(current_event: dict, update: UpdateGoogleCalendarEventPatch) -> dict:
-    body = {}
-
-    if update.new_title is not None:
-        body["summary"] = update.new_title
-
-    if update.new_category is not None:
-        body["colorId"] = CATEGORY_COLOR_ID[update.new_category]
-
-    if update.new_description is not None:
-        body["description"] = update.new_description
-
-    if update.new_location is not None:
-        body["location"] = update.new_location
-
-    changing_time = (
-        update.new_event_date is not None
-        or update.new_start_time is not None
-        or update.new_end_time is not None
-    )
-
-    if not changing_time:
-        return body
-
-    resolved_date = _parse_date(update.new_event_date) if update.new_event_date else _event_start_date(current_event)
-    current_is_all_day = _event_is_all_day(current_event)
-
-    if current_is_all_day and update.new_start_time is None:
-        if update.new_end_time is not None:
-            raise ValueError("new_end_time cannot be set without new_start_time for an all-day event.")
-        end_date = resolved_date + timedelta(days=1)
-        body["start"] = {"date": resolved_date.isoformat()}
-        body["end"] = {"date": end_date.isoformat()}
-        return body
-
-    if update.new_start_time is not None:
-        start_time = _parse_time(update.new_start_time)
-    else:
-        start_time = _event_start_time(current_event)
-
-    start_dt = datetime.combine(resolved_date, start_time)
-
-    if update.new_end_time is not None:
-        end_dt = datetime.combine(resolved_date, _parse_time(update.new_end_time))
-    elif update.new_start_time is not None:
-        end_dt = start_dt + timedelta(hours=1)
-    else:
-        end_dt = datetime.combine(resolved_date, _event_end_time(current_event))
-
-    if end_dt <= start_dt:
-        raise ValueError("new_end_time must be after new_start_time.")
-
-    body["start"] = {
-        "dateTime": start_dt.isoformat(),
-        "timeZone": update.new_timezone,
-    }
-    body["end"] = {
-        "dateTime": end_dt.isoformat(),
-        "timeZone": update.new_timezone,
-    }
-    return body
 
 @tool("create_google_calendar_events", args_schema=CreateGoogleCalendarEventsInput)
 def create_google_calendar_events(
@@ -439,37 +308,25 @@ def create_google_calendar_events(
     - One or two events can be created without confirmation.
     - Three or more events require confirmed_by_user=True.
     """
-    if len(events) >= 3 and not confirmed_by_user:
-        return (
-            "Google Calendar events were not created. "
-            "Creating 3 or more events requires explicit user confirmation."
-        )
-
-    created = []
-    errors = []
-
     try:
-        service = _calendar_service()
+        calendar = GoogleCalendar()
     except Exception as exc:
         return f"Could not connect to Google Calendar: {exc}"
 
+    created: list[str] = []
+    failed: list[str] = []
+
     for i, draft in enumerate(events):
         try:
-            body = _build_event_body(draft)
-            event = service.events().insert(calendarId=CALENDAR_ID, body=body).execute()
-            created.append(
-                f"[{i}] {event.get('summary', draft.title)} - {event.get('htmlLink', '')}"
-            )
+            event = calendar.create_event(_new_event_body(draft))
+            created.append(f"[{i}] {event.get('summary', draft.title)} - {event.get('htmlLink', '')}")
         except Exception as exc:
-            errors.append(f"[{i}] {draft.title}: {exc}")
+            failed.append(f"[{i}] {draft.title}: {exc}")
 
-    parts = []
-    if created:
-        parts.append("Created Google Calendar event(s):\n" + "\n".join(created))
-    if errors:
-        parts.append("Failed Google Calendar event(s):\n" + "\n".join(errors))
-
-    return "\n\n".join(parts) if parts else "No Google Calendar events were created."
+    return _outcome(
+        "Created Google Calendar event(s)", created,
+        "Failed Google Calendar event(s)", failed,
+    )
 
 
 @tool("list_google_calendar_events", args_schema=ListGoogleCalendarEventsInput)
@@ -486,40 +343,21 @@ def list_google_calendar_events(
     a fresh event_id and expected title.
     """
     try:
-        service = _calendar_service()
-
-        request_kwargs = {
-            "calendarId": CALENDAR_ID,
-            "maxResults": max_results,
-            "singleEvents": True,
-            "orderBy": "startTime",
-        }
-
-        resolved_time_min = _to_rfc3339_bound(time_min)
-        resolved_time_max = _to_rfc3339_bound(time_max)
-
-        if resolved_time_min:
-            request_kwargs["timeMin"] = resolved_time_min
-        else:
-            request_kwargs["timeMin"] = datetime.utcnow().isoformat() + "Z"
-
-        if resolved_time_max:
-            request_kwargs["timeMax"] = resolved_time_max
-
-        if query:
-            request_kwargs["q"] = query
-
-        result = service.events().list(**request_kwargs).execute()
-        items = result.get("items", [])
-
+        events = GoogleCalendar().list_events(
+            time_min=_day_start(time_min) if time_min is not None else utc_now(),
+            time_max=_day_start(time_max) if time_max is not None else None,
+            query=query or None,
+            max_results=max_results,
+        )
     except Exception as exc:
         return f"Could not list Google Calendar events: {exc}"
 
-    if not items:
+    if not events:
         return "No matching Google Calendar events found."
 
-    lines = [_format_event_line(i, event) for i, event in enumerate(items)]
-    return "Google Calendar events:\n\n" + "\n\n".join(lines)
+    return "Google Calendar events:\n\n" + "\n\n".join(
+        _event_details(i, event) for i, event in enumerate(events)
+    )
 
 
 @tool("update_google_calendar_events", args_schema=UpdateGoogleCalendarEventsInput)
@@ -533,63 +371,35 @@ def update_google_calendar_events(
     - Updating 1 or 2 events does not require confirmation.
     - Updating 3 or more events requires confirmed_by_user=True.
     """
-    if len(updates) >= 3 and not confirmed_by_user:
-        return (
-            "Google Calendar events were not updated. "
-            "Updating 3 or more events requires explicit user confirmation."
-        )
-
     try:
-        service = _calendar_service()
+        calendar = GoogleCalendar()
     except Exception as exc:
         return f"Could not connect to Google Calendar: {exc}"
 
-    updated = []
-    errors = []
+    updated: list[str] = []
+    failed: list[str] = []
 
     for i, update in enumerate(updates):
         try:
-            current_event = service.events().get(
-                calendarId=CALENDAR_ID,
-                eventId=update.event_id,
-            ).execute()
-            current_title = current_event.get("summary", "")
-            if not _title_matches(update.expected_title, current_title):
-                errors.append(
-                    f"[{i}] {update.expected_title}: expected title did not match current title "
-                    f"'{current_title}'. List events again before retrying."
-                )
-                continue
-
-            body = _build_update_body(current_event, update)
+            current = _expected_event(calendar, update)
+            body = _changed_event_body(current, update)
             if not body:
-                errors.append(f"[{i}] {current_title}: no update fields were provided.")
-                continue
+                raise ValueError("no update fields were provided.")
 
-            event = service.events().patch(
-                calendarId=CALENDAR_ID,
-                eventId=update.event_id,
-                body=body,
-            ).execute()
-
-            updated.append(
-                f"[{i}] {event.get('summary', current_title)} - {event.get('htmlLink', '')}"
-            )
+            event = calendar.update_event(update.event_id, body)
+            updated.append(f"[{i}] {event.get('summary', update.expected_title)} - {event.get('htmlLink', '')}")
         except Exception as exc:
-            errors.append(f"[{i}] {update.expected_title}: {exc}")
+            failed.append(f"[{i}] {update.expected_title}: {exc}")
 
-    parts = []
-    if updated:
-        parts.append("Updated Google Calendar event(s):\n" + "\n".join(updated))
-    if errors:
-        parts.append("Failed Google Calendar update(s):\n" + "\n".join(errors))
-
-    return "\n\n".join(parts) if parts else "No Google Calendar events were updated."
+    return _outcome(
+        "Updated Google Calendar event(s)", updated,
+        "Failed Google Calendar update(s)", failed,
+    )
 
 
 @tool("delete_google_calendar_events", args_schema=DeleteGoogleCalendarEventsInput)
 def delete_google_calendar_events(
-    delete_events: list[DeleteGoogleCalendarEventRef],
+    delete_events: list[CalendarEventReference],
     confirmed_by_user: bool = False,
 ) -> str:
     """
@@ -599,48 +409,23 @@ def delete_google_calendar_events(
     - Must use event_id + expected_title from a fresh list_google_calendar_events result.
     - All deletions require confirmed_by_user=True.
     """
-    if not confirmed_by_user:
-        return (
-            "Google Calendar event(s) were not deleted. "
-            "Deleting calendar events requires explicit user confirmation."
-        )
-
     try:
-        service = _calendar_service()
+        calendar = GoogleCalendar()
     except Exception as exc:
         return f"Could not connect to Google Calendar: {exc}"
 
-    deleted = []
-    errors = []
+    deleted: list[str] = []
+    failed: list[str] = []
 
-    for i, ref in enumerate(delete_events):
+    for i, reference in enumerate(delete_events):
         try:
-            current_event = service.events().get(
-                calendarId=CALENDAR_ID,
-                eventId=ref.event_id,
-            ).execute()
-
-            current_title = current_event.get("summary", "")
-            if not _title_matches(ref.expected_title, current_title):
-                errors.append(
-                    f"[{i}] {ref.expected_title}: expected title did not match current title "
-                    f"'{current_title}'. List events again before retrying."
-                )
-                continue
-
-            service.events().delete(
-                calendarId=CALENDAR_ID,
-                eventId=ref.event_id,
-            ).execute()
-
-            deleted.append(f"[{i}] {current_title}")
+            event = _expected_event(calendar, reference)
+            calendar.delete_event(reference.event_id)
+            deleted.append(f"[{i}] {event.get('summary', '')}")
         except Exception as exc:
-            errors.append(f"[{i}] {ref.expected_title}: {exc}")
+            failed.append(f"[{i}] {reference.expected_title}: {exc}")
 
-    parts = []
-    if deleted:
-        parts.append("Deleted Google Calendar event(s):\n" + "\n".join(deleted))
-    if errors:
-        parts.append("Failed Google Calendar deletion(s):\n" + "\n".join(errors))
-
-    return "\n\n".join(parts) if parts else "No Google Calendar events were deleted."
+    return _outcome(
+        "Deleted Google Calendar event(s)", deleted,
+        "Failed Google Calendar deletion(s)", failed,
+    )

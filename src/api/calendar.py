@@ -16,21 +16,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from src.core.clock import DEFAULT_TIMEZONE, LOCAL_ZONE
-from src.tools.google_calendar import CalendarNotConnected, fetch_raw_events
+from src.google_calendar import COLOR_ID_CATEGORY, CalendarNotConnected, GoogleCalendar
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
-
-# Google's colorId, inverted from the mapping the create tool writes, so a
-# category set by the agent survives the round trip back to the UI.
-COLOR_ID_CATEGORY: dict[str, str] = {
-    "9": "career",
-    "3": "learning",
-    "7": "personal",
-    "5": "finance",
-    "10": "health",
-    "11": "travel",
-    "6": "important",
-}
 
 
 class CalendarEventResponse(BaseModel):
@@ -80,7 +68,7 @@ def today() -> TodayResponse:
     end = start + timedelta(days=1)
 
     try:
-        items = fetch_raw_events(start.isoformat(), end.isoformat(), max_results=20)
+        items = GoogleCalendar().list_events(start.isoformat(), end.isoformat())
     except CalendarNotConnected:
         return TodayResponse(
             date=local_today.isoformat(),

@@ -183,7 +183,7 @@ def test_today_says_not_connected_instead_of_failing(client):
 def test_a_refused_refresh_drops_the_token(client, monkeypatch):
     from google.auth.exceptions import RefreshError
 
-    from src.tools import google_calendar
+    from src import google_calendar
 
     token_path = scope_of(OWNER).google_token
     token_path.write_text("{}")

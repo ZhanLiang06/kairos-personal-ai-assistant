@@ -269,6 +269,8 @@ src/
   userspace.py each user's data folder, and the one place that knows its layout
   capabilities.py  which features each user gets (finance, notes, todos, calendar)
   ai_model.py  sets up every model call, so its tokens are counted
+  todos.py     the owner's daily to-do files in the vault
+  google_calendar.py  each user's calendar connection and the calls to Google
   live.py      tells a user's other open tabs that something changed
   api/         FastAPI app — chat SSE, conversations, finance, calendar, account, Google connect
   conversations/  chat runs, the agent and its prompts, stored threads, images, titles

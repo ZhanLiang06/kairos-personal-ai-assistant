@@ -47,7 +47,7 @@ from src.auth.context import current_user
 from src.auth.identity import is_local_host
 from src.auth.users import app_db
 from src.core.settings import DEFAULT_FRONTEND_URL, get_settings
-from src.tools.google_calendar import SCOPES
+from src.google_calendar import SCOPES
 from src.userspace import current_scope
 
 logger = logging.getLogger(__name__)
