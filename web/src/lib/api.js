@@ -96,8 +96,6 @@ export const disconnectCalendar = () => request("/api/integrations/google", { me
 export const listConversations = () => request("/conversations");
 export const getConversation = (id) => request(`/conversations/${id}`);
 export const deleteConversation = (id) => request(`/conversations/${id}`, { method: "DELETE" });
-export const renameConversation = (id, title) =>
-  request(`/conversations/${id}/title`, { method: "PATCH", ...json({ title }) });
 
 /* --- token usage, owner only ---------------------------------------------- */
 
@@ -115,7 +113,6 @@ export const getToday = () => request("/api/calendar/today");
 
 /* --- finance ------------------------------------------------------------- */
 
-export const getSummary = (month) => request(`/api/finance/summary?month=${month}`);
 export const getOverview = (month) => request(`/api/finance/overview?month=${month}`);
 export const listTransactions = (params) =>
   request(`/api/finance/transactions?${new URLSearchParams(params)}`);
@@ -127,20 +124,12 @@ export const removeTransaction = (code) =>
   request(`/api/finance/transactions/${code}`, { method: "DELETE" });
 export const restoreTransaction = (code) =>
   request(`/api/finance/transactions/${code}/restore`, { method: "POST" });
-export const listDeletedTransactions = (limit = 20) =>
-  request(`/api/finance/transactions/deleted?limit=${limit}`);
-export const listCategories = () => request("/api/finance/categories");
 export const createCategory = (body) =>
   request("/api/finance/categories", { method: "POST", ...json(body) });
 export const updateCategory = (name, body) =>
   request(`/api/finance/categories/${encodeURIComponent(name)}`, { method: "PATCH", ...json(body) });
-export const listSubcategories = (category) =>
-  request(`/api/finance/subcategories?category=${encodeURIComponent(category)}`);
-export const listAccounts = () => request("/api/finance/accounts");
-export const listBudgets = (month) => request(`/api/finance/budgets?month=${month}`);
 export const setBudget = (body) => request("/api/finance/budgets", { method: "PUT", ...json(body) });
 export const removeBudget = (code) => request(`/api/finance/budgets/${code}`, { method: "DELETE" });
-export const getGoal = (month) => request(`/api/finance/goals?month=${month}`);
 export const setGoal = (body) => request("/api/finance/goals", { method: "PUT", ...json(body) });
 export const createAutoDebit = (body) =>
   request("/api/finance/auto-debits", { method: "POST", ...json(body) });

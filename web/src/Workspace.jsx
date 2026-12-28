@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 
 import HeaderRail from "./components/HeaderRail.jsx";
@@ -6,11 +7,12 @@ import ThreadSidebar from "./components/ThreadSidebar.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import { useToast } from "./components/Toast.jsx";
 import ChatPage from "./pages/ChatPage.jsx";
-import FinancePage from "./pages/FinancePage.jsx";
-import UsagePage from "./pages/UsagePage.jsx";
+import FinancePage from "./pages/finance/FinancePage.jsx";
+import UsagePage from "./pages/usage/UsagePage.jsx";
 import { deleteConversation, disconnectCalendar, listConversations, saveReportSettings } from "./lib/api.js";
-import { useContextData } from "./lib/useContextData.js";
 import { useLiveUpdates } from "./lib/live.js";
+import { useLiveRefresh, useRefresh } from "./lib/queries.js";
+import { useContextData } from "./lib/useContextData.js";
 
 // What Google's consent screen sends back as ?calendar=..., and what to say.
 const CALENDAR_OUTCOMES = {
@@ -21,13 +23,18 @@ const CALENDAR_OUTCOMES = {
 
 /** Kairos itself, once someone is signed in and has accepted the terms. */
 export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggleMode, path, navigate }) {
-
-  const [threads, setThreads] = useState([]);
   const [conversationId, setConversationId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pendingThread, setPendingThread] = useState(null);
 
   const toast = useToast();
+
+  // A thread, purchase or event changed on another device.
+  useLiveRefresh();
+  const refresh = useRefresh();
+
+  const threads = useQuery({ queryKey: ["conversations"], queryFn: listConversations }).data ?? [];
+  const refreshThreads = useCallback(() => refresh("conversations"), [refresh]);
 
   // The landing tiles and the retracted header rail read the same snapshot.
   const context = useContextData();
@@ -63,20 +70,10 @@ export default function Workspace({ me, refreshMe, theme, mode, setTheme, toggle
       toast.show({ message: `Could not disconnect: ${failure.message}`, tone: "bad" });
     } finally {
       refreshMe();
-      context.reload();
+      refresh("calendar");
     }
-  }, [toast, refreshMe, context]);
+  }, [toast, refreshMe, refresh]);
 
-  const refreshThreads = useCallback(() => {
-    listConversations()
-      .then(setThreads)
-      .catch(() => setThreads([]));
-  }, []);
-
-  useEffect(refreshThreads, [refreshThreads]);
-
-  // A thread started, renamed or deleted on another device.
-  useLiveUpdates(["conversations"], refreshThreads);
   // Calendar connected or disconnected elsewhere: the account says which.
   useLiveUpdates(["calendar"], (change) => {
     if (!change.catchUp) refreshMe();

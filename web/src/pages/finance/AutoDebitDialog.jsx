@@ -1,8 +1,9 @@
 import { useState } from "react";
 
-import { createAutoDebit, updateAutoDebit } from "../lib/api.js";
-import { localDateTimeValue } from "../lib/format.js";
-import FormSheet, { Field } from "./FormSheet.jsx";
+import { createAutoDebit, updateAutoDebit } from "../../lib/api.js";
+import { localDateTimeValue } from "../../lib/format.js";
+import { Field } from "../../components/Field.jsx";
+import FormSheet from "../../components/FormSheet.jsx";
 
 /**
  * Sets up an auto debit, or changes one from its next date on.

@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { QueryClientProvider } from "@tanstack/react-query";
 
 // Telemetry skin: broadcast-wide grotesque, engineering body, tabular mono.
 import "@fontsource-variable/archivo/wdth.css";
@@ -23,11 +24,16 @@ import "@fontsource-variable/martian-mono/wght.css";
 import "./styles/base.css";
 import App from "./App.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
+import { createQueryClient } from "./lib/queries.js";
+
+const queryClient = createQueryClient();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <ToastProvider>
-      <App />
-    </ToastProvider>
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );

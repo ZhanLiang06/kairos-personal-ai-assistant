@@ -79,17 +79,3 @@ export default function FormSheet({ title, note, tick, onClose, children }) {
     </div>
   );
 }
-
-export function Field({ label, wide, hint, children }) {
-  return (
-    <label className={`flex flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>
-      <span className="label">{label}</span>
-      {children}
-      {hint && (
-        <span className="data text-[10px]" style={{ color: "var(--faint)" }}>
-          {hint}
-        </span>
-      )}
-    </label>
-  );
-}

@@ -89,21 +89,6 @@ export async function filesToAttachments(files, alreadyAttached = 0) {
   return { attachments, rejections };
 }
 
-/** Pull image files out of a paste. Covers Ctrl+V, Cmd+V and mobile paste. */
-export function imageFilesFromClipboard(clipboardData) {
-  if (!clipboardData) return [];
-
-  // `files` is populated for a copied image in every browser that supports
-  // pasting one; `items` is the fallback for Safari's older behaviour.
-  const fromFiles = Array.from(clipboardData.files ?? []);
-  if (fromFiles.length > 0) return fromFiles;
-
-  return Array.from(clipboardData.items ?? [])
-    .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-    .map((item) => item.getAsFile())
-    .filter(Boolean);
-}
-
 /** Release the object URLs an attachment list is holding. */
 export function releaseAttachments(attachments) {
   for (const attachment of attachments) {

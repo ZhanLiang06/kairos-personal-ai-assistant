@@ -279,7 +279,10 @@ src/
   notify/      the emailed finance reports: rendering, sending, the daily run
   usage/       token tracking: the call recorder, the log, and model prices
   retrieval/   vault search, its Chroma store, and the folder manifest
-web/           React + Vite frontend (chat page, finance page, skins)
+web/src/       React + Vite frontend
+  pages/       one folder or file per page: chat, finance, usage, terms
+  components/  pieces shared between pages
+  lib/         the API client, shared queries, live updates, formatting
 scripts/       vault ingestion, the file watcher, Google OAuth, invites, and the data migration
 tests/         pytest suite over the finance module, tools, and API
 TOOLS.md       every agent tool, what it does, and when it is used
@@ -360,12 +363,13 @@ npm install --prefix web && npm run dev --prefix web
 
 Vite proxies `/api`, `/chat`, `/conversations`, and `/health` to the API, so there is no CORS in development.
 
-Run the tests and the two linters. GitHub Actions runs them all, plus the frontend build, on every push:
+Run the tests, the two linters, and the frontend tests. GitHub Actions runs them all, plus the frontend build, on every push:
 
 ```bash
 uv run pytest
 uv run ruff check .
 uv run lint-imports      # which part of src may use which
+npm test --prefix web
 ```
 
 Deployment — Cloudflare Workers settings, the tunnel, Access, CORS, inviting users, and

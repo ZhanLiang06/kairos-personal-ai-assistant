@@ -28,10 +28,6 @@ export function displayMinor(minorUnits, currency = "MYR") {
 /** Only for bar widths and percentages, never for a figure shown to a reader. */
 export const ratio = (part, whole) => (whole > 0 ? part / whole : 0);
 
-export function percent(value, digits = 0) {
-  return `${(value * 100).toFixed(digits)}%`;
-}
-
 /** YYYY-MM for the month the given date falls in. */
 export function monthKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
