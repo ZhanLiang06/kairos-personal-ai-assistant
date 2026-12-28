@@ -1,13 +1,11 @@
 """Todo parsing, identity, serialization, and LangChain tools."""
 
 import hashlib
-import os
 import re
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
-from dotenv import load_dotenv
 from langchain_core.tools import tool
 from pydantic import (
     BaseModel,
@@ -17,18 +15,7 @@ from pydantic import (
 )
 
 from src.capabilities import owner_only_refusal
-
-
-load_dotenv()
-
-_vault_path = os.environ.get("VAULT_PATH")
-
-TODO_FOLDER: Path | None = (
-    Path(_vault_path) / "Journal" / "to-dos"
-    if _vault_path
-    else None
-)
-
+from src.paths import vault_path
 
 _CHECKBOX_LINE_RE = re.compile(
     r"^\s*-\s\[([ xX])\]\s(.+?)\s*$"
@@ -462,7 +449,7 @@ def serialize_todo_document(
 
 
 class ListDailyTodosInput(BaseModel):
-    target_date: Optional[str] = Field(
+    target_date: str | None = Field(
         default=None,
         description=(
             "ISO date string in YYYY-MM-DD format. "
@@ -483,7 +470,7 @@ class AddTodoItem(BaseModel):
             "Use '-' when there is no note."
         ),
     )
-    due_time: Optional[str] = Field(
+    due_time: str | None = Field(
         default=None,
         description=(
             "Optional due time in 24-hour HH:MM format. "
@@ -495,8 +482,8 @@ class AddTodoItem(BaseModel):
     @classmethod
     def validate_due_time(
         cls,
-        value: Optional[str],
-    ) -> Optional[str]:
+        value: str | None,
+    ) -> str | None:
         return _validate_tool_time(value)
 
 
@@ -507,7 +494,7 @@ class AddDailyTodosInput(BaseModel):
             "list_daily_todos result before calling this tool."
         ),
     )
-    target_date: Optional[str] = Field(
+    target_date: str | None = Field(
         default=None,
         description=(
             "ISO date string in YYYY-MM-DD format. "
@@ -544,14 +531,14 @@ class UpdateTodoItem(TodoReference):
             "incomplete, and edit changes its content."
         ),
     )
-    new_item_text: Optional[str] = Field(
+    new_item_text: str | None = Field(
         default=None,
         description=(
             "Replacement todo text for operation='edit'. "
             "Null leaves the text unchanged."
         ),
     )
-    new_note: Optional[str] = Field(
+    new_note: str | None = Field(
         default=None,
         description=(
             "Replacement note for operation='edit'. "
@@ -559,7 +546,7 @@ class UpdateTodoItem(TodoReference):
             "Use '-' to remove the note."
         ),
     )
-    new_due_time: Optional[str] = Field(
+    new_due_time: str | None = Field(
         default=None,
         description=(
             "Replacement time in HH:MM format. "
@@ -572,8 +559,8 @@ class UpdateTodoItem(TodoReference):
     @classmethod
     def validate_new_due_time(
         cls,
-        value: Optional[str],
-    ) -> Optional[str]:
+        value: str | None,
+    ) -> str | None:
         return _validate_tool_time(value)
 
 
@@ -584,7 +571,7 @@ class UpdateDailyTodosInput(BaseModel):
             "the latest list_daily_todos result."
         ),
     )
-    target_date: Optional[str] = Field(
+    target_date: str | None = Field(
         default=None,
         description=(
             "ISO date string in YYYY-MM-DD format. "
@@ -600,7 +587,7 @@ class DeleteDailyTodosInput(BaseModel):
             "the latest list_daily_todos result."
         ),
     )
-    target_date: Optional[str] = Field(
+    target_date: str | None = Field(
         default=None,
         description=(
             "ISO date string in YYYY-MM-DD format. "
@@ -610,8 +597,8 @@ class DeleteDailyTodosInput(BaseModel):
 
 
 def _validate_tool_time(
-    value: Optional[str],
-) -> Optional[str]:
+    value: str | None,
+) -> str | None:
     """
     Validate a tool-facing due-time value.
 
@@ -637,7 +624,7 @@ def _validate_tool_time(
 
 
 def _parse_tool_time(
-    value: Optional[str],
+    value: str | None,
 ) -> time | None:
     if value is None or value == "-":
         return None
@@ -646,7 +633,7 @@ def _parse_tool_time(
 
 
 def _resolve_target_date(
-    target_date: Optional[str],
+    target_date: str | None,
 ) -> date:
     if target_date is None:
         return date.today()
@@ -663,13 +650,14 @@ def _resolve_target_date(
 def _get_todo_file_path(
     target_date: date,
 ) -> Path:
-    if TODO_FOLDER is None:
+    vault_root = vault_path()
+    if vault_root is None:
         raise RuntimeError(
             "VAULT_PATH is not configured. Add it to the "
             "environment or .env file before using todo tools."
         )
 
-    return TODO_FOLDER / f"{target_date.isoformat()}.md"
+    return vault_root / "Journal" / "to-dos" / f"{target_date.isoformat()}.md"
 
 
 def _clean_item_text(
@@ -689,7 +677,7 @@ def _clean_item_text(
 
 
 def _clean_note(
-    value: Optional[str],
+    value: str | None,
 ) -> str:
     if value is None:
         return "-"
@@ -790,7 +778,7 @@ def _validate_todo_references(
     args_schema=ListDailyTodosInput,
 )
 def list_daily_todos(
-    target_date: Optional[str] = None,
+    target_date: str | None = None,
 ) -> str:
     """
     List daily todos from the Obsidian vault.
@@ -852,7 +840,7 @@ def list_daily_todos(
 )
 def add_daily_todos(
     items: list[AddTodoItem],
-    target_date: Optional[str] = None,
+    target_date: str | None = None,
 ) -> str:
     """
     Add unchecked todos to a daily Obsidian todo file.
@@ -923,7 +911,7 @@ def add_daily_todos(
 )
 def update_daily_todos(
     updates: list[UpdateTodoItem],
-    target_date: Optional[str] = None,
+    target_date: str | None = None,
 ) -> str:
     """
     Check, uncheck, or edit existing daily todos.
@@ -1066,7 +1054,7 @@ def update_daily_todos(
 )
 def delete_daily_todos(
     delete_items: list[TodoReference],
-    target_date: Optional[str] = None,
+    target_date: str | None = None,
 ) -> str:
     """
     Delete existing daily todos.

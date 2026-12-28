@@ -42,7 +42,6 @@ from src.finance.service import (
     record_transaction,
 )
 
-
 ACCOUNT = "Test Account"
 
 
@@ -578,7 +577,9 @@ def test_real_database_migrates_cleanly(imported_db: Path, tmp_path: Path):
     Rehearses the one-way migration against real financial history.
 
     Asserts the two things that must hold: no money moves, and every row
-    ends up with a unique code numbered oldest-first.
+    ends up with a unique code. Not that codes follow dates: that is only true
+    right after the backfill (test_migration_numbers_transactions_chronologically),
+    because a purchase entered late gets the next code and an earlier date.
     """
     with finance_db(imported_db) as connection:
         before = connection.execute(
@@ -603,23 +604,10 @@ def test_real_database_migrates_cleanly(imported_db: Path, tmp_path: Path):
             """
         ).fetchone()
 
-        ordering = connection.execute(
-            """
-            SELECT code FROM transactions
-            WHERE deleted_at IS NULL
-            ORDER BY occurred_at, id
-            """
-        ).fetchall()
-
     assert after["total"] == before_total
     assert after["rows"] == before_rows
     assert after["coded"] == before_rows
     assert after["distinct_codes"] == before_rows
-
-    # Chronological order must match code order exactly.
-    codes = [row["code"] for row in ordering]
-    assert codes == sorted(codes)
-    assert codes[0] == "TXN-000001"
 
 
 def test_real_database_summary_is_unchanged_by_migration(

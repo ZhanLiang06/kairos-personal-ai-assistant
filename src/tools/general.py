@@ -5,7 +5,6 @@ from dateutil import tz
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-
 DEFAULT_TIMEZONE = "Asia/Kuala_Lumpur"
 
 
@@ -28,7 +27,7 @@ def _resolve_timezone(timezone: str) -> tzinfo:
             raise ValueError(
                 f"Unknown timezone: {timezone!r}. Use an IANA timezone name such as "
                 "'Asia/Kuala_Lumpur', 'America/New_York', or 'Europe/London'."
-            )
+            ) from None
         return resolved
 
 

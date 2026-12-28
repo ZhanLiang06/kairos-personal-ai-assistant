@@ -1,21 +1,27 @@
-import os
-from dotenv import load_dotenv
 from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import Optional
+
 from langchain_core.tools import tool
-import re
-from src.retrieval.search_notes import search_notes as _search_notes_impl
+from pydantic import BaseModel, Field
+
 from src.capabilities import owner_only_refusal
+from src.paths import vault_path
+from src.retrieval.search_notes import search_notes as _search_notes_impl
 from src.retrieval.vault_manifest import (
+    VaultManifest,
     VaultManifestError,
     load_and_validate_vault_manifest,
     resolve_vault_scope,
 )
 
-load_dotenv()
-VAULT_ROOT = Path(os.environ.get("VAULT_PATH"))
 SEARCH_RESULT_LIMIT = 5
+
+
+def _load_manifest() -> VaultManifest:
+    vault_root = vault_path()
+    if vault_root is None:
+        raise VaultManifestError("VAULT_PATH is not configured.")
+    return load_and_validate_vault_manifest(vault_root)
+
 
 # List Vault Manifest Tool
 @tool
@@ -36,7 +42,7 @@ def list_vault_structure() -> str:
         return refusal
 
     try:
-        manifest = load_and_validate_vault_manifest(VAULT_ROOT)
+        manifest = _load_manifest()
     except VaultManifestError as exc:
         return f"Vault structure is unavailable: {exc}"
 
@@ -60,7 +66,7 @@ def build_scope_filter(scope_path: str) -> dict:
     Convert a canonical manifest scope into a Chroma metadata filter.
     """
 
-    manifest = load_and_validate_vault_manifest(VAULT_ROOT)
+    manifest = _load_manifest()
 
     scope_type, resolved_paths = resolve_vault_scope(
         manifest=manifest,
@@ -97,7 +103,7 @@ class SearchNotesInput(BaseModel):
     query: str = Field(
         description="A clean, focused search query extracted from the user's question — not the raw user message verbatim."
     )
-    scope_path: Optional[str] = Field(
+    scope_path: str | None = Field(
         default=None,
         description=(
             "Optional exact folder or file path returned by "
@@ -106,7 +112,7 @@ class SearchNotesInput(BaseModel):
     )
 
 @tool(args_schema=SearchNotesInput)
-def search_notes(query: str, scope_path: Optional[str] = None) -> str:
+def search_notes(query: str, scope_path: str | None = None) -> str:
     """
     Search relevant content in the user's personal Obsidian notes.
 
@@ -143,11 +149,6 @@ def search_notes(query: str, scope_path: Optional[str] = None) -> str:
         title = metadata.get("title", "unknown")
         header_title = metadata.get("header_title")
         source_path = metadata.get("source_path", "unknown")
-        heading = (
-            f"{title} > {header_title}"
-            if header_title
-            else title
-        )
         heading = f"{title} > {header_title}" if header_title else title
         formatted.append(
             f"[{heading}]\n"

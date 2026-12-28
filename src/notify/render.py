@@ -205,7 +205,7 @@ def _image(h: _Html, src: str, alt: str) -> str:
 
 
 def _category_rows(h: _Html, lines: tuple[CategoryLine, ...]) -> str:
-    skin, report = h.skin, h.report
+    skin = h.skin
     rows = []
     for line in lines:
         name = f"{line.emoji} {line.name}" if line.emoji else line.name

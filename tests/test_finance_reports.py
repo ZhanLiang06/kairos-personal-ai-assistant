@@ -98,7 +98,7 @@ def smtp_env(monkeypatch: pytest.MonkeyPatch):
 class FakeSMTP:
     """Records what a real SMTP session would have been asked to do."""
 
-    sessions: list["FakeSMTP"] = []
+    sessions: list[FakeSMTP] = []
     offers_starttls = True
 
     def __init__(self, host, port, timeout=None, context=None):

@@ -27,14 +27,13 @@ second-guesses the agent mid-run cannot be reasoned about.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal, Optional
+from typing import Literal
 
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from src.finance import auto_debit, service, summary
 from src.finance.money import format_minor_units
-
 
 MAX_LISTED_TRANSACTIONS = 40
 
@@ -51,7 +50,7 @@ class RecordTransactionInput(BaseModel):
         )
     )
     category: str = Field(description="An existing category name.")
-    subcategory: Optional[str] = Field(
+    subcategory: str | None = Field(
         default=None,
         description="An existing subcategory of that category, if any.",
     )
@@ -59,34 +58,34 @@ class RecordTransactionInput(BaseModel):
         default="MYR", description="Three-letter code, e.g. MYR or CNY."
     )
     direction: Literal["expense", "income"] = Field(default="expense")
-    account: Optional[str] = Field(
+    account: str | None = Field(
         default=None, description="Account name. Defaults to the main account."
     )
-    occurred_at: Optional[str] = Field(
+    occurred_at: str | None = Field(
         default=None,
         description=(
             "Local Malaysia time as 'YYYY-MM-DDTHH:MM:SS', or 'YYYY-MM-DD' "
             "for a date without a time. Defaults to now."
         ),
     )
-    note: Optional[str] = Field(default=None, description="Short note.")
-    description: Optional[str] = Field(default=None)
+    note: str | None = Field(default=None, description="Short note.")
+    description: str | None = Field(default=None)
 
 
 class UpdateTransactionInput(BaseModel):
     code: str = Field(description="Design code, e.g. TXN-000038.")
-    amount: Optional[str] = None
-    category: Optional[str] = None
-    subcategory: Optional[str] = Field(
+    amount: str | None = None
+    category: str | None = None
+    subcategory: str | None = Field(
         default=None,
         description="Send '-' to clear the subcategory.",
     )
-    currency: Optional[str] = None
-    direction: Optional[Literal["expense", "income"]] = None
-    account: Optional[str] = None
-    occurred_at: Optional[str] = None
-    note: Optional[str] = Field(default=None, description="Send '-' to clear.")
-    description: Optional[str] = Field(default=None, description="Send '-' to clear.")
+    currency: str | None = None
+    direction: Literal["expense", "income"] | None = None
+    account: str | None = None
+    occurred_at: str | None = None
+    note: str | None = Field(default=None, description="Send '-' to clear.")
+    description: str | None = Field(default=None, description="Send '-' to clear.")
 
 
 class DeleteTransactionInput(BaseModel):
@@ -104,24 +103,24 @@ class ListDeletedTransactionsInput(BaseModel):
 
 
 class ListTransactionsInput(BaseModel):
-    start: Optional[str] = Field(default=None, description="YYYY-MM-DD, inclusive.")
-    end: Optional[str] = Field(default=None, description="YYYY-MM-DD, inclusive.")
-    month: Optional[str] = Field(
+    start: str | None = Field(default=None, description="YYYY-MM-DD, inclusive.")
+    end: str | None = Field(default=None, description="YYYY-MM-DD, inclusive.")
+    month: str | None = Field(
         default=None, description="YYYY-MM. Ignored when start and end are given."
     )
-    category: Optional[str] = None
-    search: Optional[str] = Field(
+    category: str | None = None
+    search: str | None = Field(
         default=None, description="Matches note, description, or code."
     )
     limit: int = Field(default=20, ge=1, le=MAX_LISTED_TRANSACTIONS)
 
 
 class SummaryInput(BaseModel):
-    month: Optional[str] = Field(
+    month: str | None = Field(
         default=None, description="YYYY-MM. Defaults to the current month."
     )
-    start: Optional[str] = Field(default=None, description="YYYY-MM-DD, inclusive.")
-    end: Optional[str] = Field(default=None, description="YYYY-MM-DD, inclusive.")
+    start: str | None = Field(default=None, description="YYYY-MM-DD, inclusive.")
+    end: str | None = Field(default=None, description="YYYY-MM-DD, inclusive.")
     compare_to_previous: bool = Field(
         default=False,
         description="Include the previous period's totals for comparison.",
@@ -140,14 +139,14 @@ class BudgetQueryInput(BaseModel):
 
 class GoalInput(BaseModel):
     month: str = Field(description="YYYY-MM.")
-    target_income: Optional[str] = Field(default=None, description="MYR amount.")
-    target_savings: Optional[str] = Field(default=None, description="MYR amount.")
-    notes: Optional[str] = None
+    target_income: str | None = Field(default=None, description="MYR amount.")
+    target_savings: str | None = Field(default=None, description="MYR amount.")
+    notes: str | None = None
 
 
 class CategoryInput(BaseModel):
     name: str = Field(description="New category name.")
-    emoji: Optional[str] = Field(default=None, description="Optional single emoji.")
+    emoji: str | None = Field(default=None, description="Optional single emoji.")
 
 
 class SubcategoryInput(BaseModel):
@@ -157,10 +156,10 @@ class SubcategoryInput(BaseModel):
 
 class UpdateCategoryInput(BaseModel):
     name: str = Field(description="The category's current name.")
-    new_name: Optional[str] = Field(
+    new_name: str | None = Field(
         default=None, description="New name. Omit to keep the current one."
     )
-    emoji: Optional[str] = Field(
+    emoji: str | None = Field(
         default=None,
         description="New emoji. Send '-' to remove it. Omit to leave unchanged.",
     )
@@ -179,7 +178,7 @@ class AddAutoDebitInput(BaseModel):
     )
     category: str = Field(description="An existing category name.")
     frequency: Literal["weekly", "monthly", "yearly"]
-    start_on: Optional[str] = Field(
+    start_on: str | None = Field(
         default=None,
         description=(
             "First debit date, YYYY-MM-DD. It fixes the weekday, day of the "
@@ -187,35 +186,35 @@ class AddAutoDebitInput(BaseModel):
             "Defaults to today, which records the first debit immediately."
         ),
     )
-    end_on: Optional[str] = Field(
+    end_on: str | None = Field(
         default=None,
         description=(
             "Deadline, YYYY-MM-DD: no debit after this date. Omit when the user "
             "gave no deadline; it then runs until removed."
         ),
     )
-    subcategory: Optional[str] = None
+    subcategory: str | None = None
     currency: str = Field(default="MYR", description="Three-letter code.")
-    account: Optional[str] = Field(
+    account: str | None = Field(
         default=None, description="Account name. Defaults to the main account."
     )
 
 
 class UpdateAutoDebitInput(BaseModel):
     code: str = Field(description="Design code, e.g. DEB-001.")
-    name: Optional[str] = None
-    amount: Optional[str] = None
-    category: Optional[str] = None
-    frequency: Optional[Literal["weekly", "monthly", "yearly"]] = None
-    start_on: Optional[str] = Field(
+    name: str | None = None
+    amount: str | None = None
+    category: str | None = None
+    frequency: Literal["weekly", "monthly", "yearly"] | None = None
+    start_on: str | None = Field(
         default=None, description="YYYY-MM-DD. Moves the day the debits fall on."
     )
-    end_on: Optional[str] = Field(
+    end_on: str | None = Field(
         default=None, description="Deadline, YYYY-MM-DD. Send '-' to remove the deadline."
     )
-    subcategory: Optional[str] = Field(default=None, description="Send '-' to clear.")
-    currency: Optional[str] = None
-    account: Optional[str] = None
+    subcategory: str | None = Field(default=None, description="Send '-' to clear.")
+    currency: str | None = None
+    account: str | None = None
 
 
 class AutoDebitCodeInput(BaseModel):
@@ -235,7 +234,7 @@ class ListCategoriesInput(BaseModel):
 # --- Helpers --------------------------------------------------------
 
 
-def _parse_moment(value: Optional[str]) -> Optional[datetime]:
+def _parse_moment(value: str | None) -> datetime | None:
     """Accept a date or a date-time; a bare date means midnight."""
     if not value:
         return None
@@ -253,7 +252,7 @@ def _parse_moment(value: Optional[str]) -> Optional[datetime]:
         ) from error
 
 
-def _parse_day(value: Optional[str]) -> Optional[date]:
+def _parse_day(value: str | None) -> date | None:
     if not value:
         return None
 
@@ -263,7 +262,7 @@ def _parse_day(value: Optional[str]) -> Optional[date]:
         raise ValueError(f"{value!r} is not a date. Use YYYY-MM-DD.") from error
 
 
-def _clearable(value: Optional[str]):
+def _clearable(value: str | None):
     """
     Translate the agent-facing convention into the service sentinel.
 
@@ -278,9 +277,9 @@ def _clearable(value: Optional[str]):
 
 
 def _resolve_period(
-    month: Optional[str],
-    start: Optional[str],
-    end: Optional[str],
+    month: str | None,
+    start: str | None,
+    end: str | None,
 ) -> tuple[date, date]:
     if start and end:
         first, last = _parse_day(start), _parse_day(end)
@@ -348,13 +347,13 @@ def _describe_auto_debit(item: auto_debit.AutoDebit) -> str:
 def record_finance_transaction(
     amount: str,
     category: str,
-    subcategory: Optional[str] = None,
+    subcategory: str | None = None,
     currency: str = "MYR",
     direction: str = "expense",
-    account: Optional[str] = None,
-    occurred_at: Optional[str] = None,
-    note: Optional[str] = None,
-    description: Optional[str] = None,
+    account: str | None = None,
+    occurred_at: str | None = None,
+    note: str | None = None,
+    description: str | None = None,
 ) -> str:
     """
     Record one spending or income transaction.
@@ -392,15 +391,15 @@ def record_finance_transaction(
 @tool("update_finance_transaction", args_schema=UpdateTransactionInput)
 def update_finance_transaction(
     code: str,
-    amount: Optional[str] = None,
-    category: Optional[str] = None,
-    subcategory: Optional[str] = None,
-    currency: Optional[str] = None,
-    direction: Optional[str] = None,
-    account: Optional[str] = None,
-    occurred_at: Optional[str] = None,
-    note: Optional[str] = None,
-    description: Optional[str] = None,
+    amount: str | None = None,
+    category: str | None = None,
+    subcategory: str | None = None,
+    currency: str | None = None,
+    direction: str | None = None,
+    account: str | None = None,
+    occurred_at: str | None = None,
+    note: str | None = None,
+    description: str | None = None,
 ) -> str:
     """
     Edit a stored transaction, identified by its design code.
@@ -487,11 +486,11 @@ def restore_finance_transaction(code: str) -> str:
 
 @tool("list_finance_transactions", args_schema=ListTransactionsInput)
 def list_finance_transactions(
-    start: Optional[str] = None,
-    end: Optional[str] = None,
-    month: Optional[str] = None,
-    category: Optional[str] = None,
-    search: Optional[str] = None,
+    start: str | None = None,
+    end: str | None = None,
+    month: str | None = None,
+    category: str | None = None,
+    search: str | None = None,
     limit: int = 20,
 ) -> str:
     """
@@ -540,9 +539,9 @@ def list_finance_transactions(
 
 @tool("get_finance_summary", args_schema=SummaryInput)
 def get_finance_summary(
-    month: Optional[str] = None,
-    start: Optional[str] = None,
-    end: Optional[str] = None,
+    month: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
     compare_to_previous: bool = False,
 ) -> str:
     """
@@ -622,7 +621,7 @@ def list_finance_categories(include_subcategories: bool = True) -> str:
 
 
 @tool("add_finance_category", args_schema=CategoryInput)
-def add_finance_category(name: str, emoji: Optional[str] = None) -> str:
+def add_finance_category(name: str, emoji: str | None = None) -> str:
     """
     Create a new spending category.
 
@@ -652,8 +651,8 @@ def add_finance_subcategory(category: str, name: str) -> str:
 @tool("update_finance_category", args_schema=UpdateCategoryInput)
 def update_finance_category(
     name: str,
-    new_name: Optional[str] = None,
-    emoji: Optional[str] = None,
+    new_name: str | None = None,
+    emoji: str | None = None,
 ) -> str:
     """
     Rename a category or change its emoji.
@@ -769,9 +768,9 @@ def get_finance_budgets(month: str) -> str:
 @tool("set_finance_goal", args_schema=GoalInput)
 def set_finance_goal(
     month: str,
-    target_income: Optional[str] = None,
-    target_savings: Optional[str] = None,
-    notes: Optional[str] = None,
+    target_income: str | None = None,
+    target_savings: str | None = None,
+    notes: str | None = None,
 ) -> str:
     """
     Set the income and savings targets for a month.
@@ -813,11 +812,11 @@ def add_finance_auto_debit(
     amount: str,
     category: str,
     frequency: str,
-    start_on: Optional[str] = None,
-    end_on: Optional[str] = None,
-    subcategory: Optional[str] = None,
+    start_on: str | None = None,
+    end_on: str | None = None,
+    subcategory: str | None = None,
     currency: str = "MYR",
-    account: Optional[str] = None,
+    account: str | None = None,
 ) -> str:
     """
     Set up an auto debit: an expense recorded by itself every week, month or
@@ -874,15 +873,15 @@ def list_finance_auto_debits(removed: bool = False) -> str:
 @tool("update_finance_auto_debit", args_schema=UpdateAutoDebitInput)
 def update_finance_auto_debit(
     code: str,
-    name: Optional[str] = None,
-    amount: Optional[str] = None,
-    category: Optional[str] = None,
-    frequency: Optional[str] = None,
-    start_on: Optional[str] = None,
-    end_on: Optional[str] = None,
-    subcategory: Optional[str] = None,
-    currency: Optional[str] = None,
-    account: Optional[str] = None,
+    name: str | None = None,
+    amount: str | None = None,
+    category: str | None = None,
+    frequency: str | None = None,
+    start_on: str | None = None,
+    end_on: str | None = None,
+    subcategory: str | None = None,
+    currency: str | None = None,
+    account: str | None = None,
 ) -> str:
     """
     Change an auto debit, from its next debit on.

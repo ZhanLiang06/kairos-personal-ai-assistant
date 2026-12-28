@@ -1,14 +1,13 @@
 import json
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from pathlib import Path
 from typing import Any
-from rich import print as rprint
-from dotenv import load_dotenv
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
 from src.api.account import router as account_router
@@ -17,42 +16,46 @@ from src.api.attachments import (
     ChatImage,
     delete_attachments,
     image_blocks,
-    router as attachment_router,
     save_attachments,
 )
+from src.api.attachments import router as attachment_router
 from src.api.calendar import router as calendar_router
 from src.api.finance import router as finance_router
 from src.api.integrations import router as integrations_router
-from src.api.live import ChangeNotifyMiddleware, notify, router as live_router
+from src.api.live import ChangeNotifyMiddleware, notify
+from src.api.live import router as live_router
 from src.api.reports import router as reports_router
 from src.api.usage import router as usage_router
 from src.auth.middleware import AuthMiddleware
-from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events, message_text
-from src.llm.conversation_context import build_conversation_context
-from src.llm.image_digest import describe_attachments
-from src.llm.conversation_title import generate_conversation_title
-from src.logging.agent_event_log import append_agent_event
-from src.usage.recorder import usage_context
-
 from src.db.conver_sqlite import (
     add_assistant_message,
+    add_run_error,
     add_tool_call,
     add_tool_result,
     add_user_message,
     create_conversation,
-    get_conversation,
     delete_conversation,
-    add_run_error,
+    get_conversation,
     get_conversation_attachment_ids,
-    list_conversations,
     get_conversation_events,
+    list_conversations,
     set_user_conversation_title,
     update_generated_conversation_title,
 )
+from src.llm.conversation_context import build_conversation_context
+from src.llm.conversation_title import generate_conversation_title
+from src.llm.image_digest import describe_attachments
+from src.llm.langchain_agent import build_runtime_context, message_text, run_agent, stream_agent_events
+from src.logging.agent_event_log import append_agent_event
+from src.usage.recorder import usage_context
 
 load_dotenv()
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+# Library loggers stay at WARNING. Kairos's own report progress, never what
+# people wrote: data/logs is shared, while each chat belongs to one user.
+logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("src").setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
 
 # The frontend is a separate Vite build deployed to Cloudflare Pages, so this
 # app serves JSON only. 5173 is the Vite dev server; 4173 is `vite preview`.
@@ -235,7 +238,7 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
         try:
             runtime_context = build_runtime_context()
             history = build_conversation_context(conversation_id)
-            rprint(f"[bold green]Conversation history for ID {conversation_id}:[/bold green] {history}")
+            logger.info("Chat %s: run starting with %d earlier messages", conversation_id, len(history))
 
             # Storing the images first means a rejection is reported before the
             # run starts, rather than halfway through a reply about them.
@@ -305,9 +308,14 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 conversation_id=conversation_id,
             ):
                 append_agent_event(agent_event)
-                print(agent_event)
 
                 event_data = agent_event["data"]
+                logger.info(
+                    "Chat %s: %s %s",
+                    conversation_id,
+                    event_data.get("code", agent_event["event"]),
+                    event_data.get("tool_name", ""),
+                )
                 latest_run_id = event_data.get("run_id", latest_run_id)
 
                 stored_tool_event, event_final_reply = _add_conversation_event_to_db(
@@ -329,6 +337,9 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 )
 
         except Exception as exc:
+            # The message can quote the chat, so only its type is logged. The
+            # user's own thread keeps the full text.
+            logger.error("Chat %s: run failed with %s", conversation_id, type(exc).__name__)
             yield _sse_event("error", {
                     "message": "agent_run_failed",
                     "detail": str(exc),
@@ -343,10 +354,7 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
             try:
                 title = title_future.result()
             except Exception as title_error:
-                rprint(
-                    "[yellow]Conversation title generation failed:[/yellow] "
-                    f"{type(title_error).__name__}"
-                )
+                logger.warning("Conversation title generation failed: %s", type(title_error).__name__)
             else:
                 if title is not None:
                     notify("conversations", conversation_id=conversation_id)
@@ -521,18 +529,3 @@ def _add_conversation_event_to_db(
             )
     
     return stored_tool_event, final_reply
-
-# def require_api_key(
-#     x_assistant_api_key: str | None = Header(default=None),
-# ) -> None:
-#     if not ASSISTANT_API_KEY:
-#         return
-
-#     if x_assistant_api_key is None or not compare_digest(
-#         x_assistant_api_key,
-#         ASSISTANT_API_KEY,
-#     ):
-#         raise HTTPException(
-#             status_code=status.HTTP_401_UNAUTHORIZED,
-#             detail="Invalid or missing API key.",
-#         )

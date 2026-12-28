@@ -4,6 +4,9 @@ Who gets which tools: the vault stays the owner's, the calendar follows the toke
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,6 +16,8 @@ from src.auth.users import create_user
 from src.capabilities import Capabilities, capabilities_for
 from src.llm.langchain_agent import tools_for
 from src.llm.prompts import build_system_prompt
+from src.paths import PROJECT_ROOT
+from src.tools.obsidian import list_vault_structure
 from src.userspace import scope_for
 
 VAULT_TOOLS = {"list_vault_structure", "search_notes"}
@@ -81,3 +86,24 @@ def test_vault_tools_refuse_a_member_even_if_handed_over(accounts):
     with acting_as(member):
         assert search_notes.invoke({"query": "anything"}) == "This tool is only available to the account owner."
         assert list_daily_todos.invoke({}) == "This tool is only available to the account owner."
+
+
+def test_the_vault_modules_load_without_a_vault():
+    """In a new process, because an import only runs its module once."""
+    env = {**os.environ, "PYTHON_DOTENV_DISABLED": "1"}
+    env.pop("VAULT_PATH", None)
+
+    result = subprocess.run(
+        [sys.executable, "-c", "import src.tools.obsidian, src.tools.todos"],
+        cwd=PROJECT_ROOT, env=env, capture_output=True, text=True, timeout=120,
+    )
+
+    assert result.returncode == 0, result.stderr
+
+
+def test_notes_tool_explains_a_missing_vault(accounts, monkeypatch):
+    monkeypatch.delenv("VAULT_PATH")
+    owner, _ = accounts
+
+    with acting_as(owner):
+        assert "not configured" in list_vault_structure.invoke({})

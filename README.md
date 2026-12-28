@@ -356,10 +356,12 @@ npm install --prefix web && npm run dev --prefix web
 
 Vite proxies `/api`, `/chat`, `/conversations`, and `/health` to the API, so there is no CORS in development.
 
-Run the tests:
+Run the tests and the linter. GitHub Actions runs both, plus the frontend build, on every
+pull request and every push to `main`:
 
 ```bash
 uv run pytest
+uv run ruff check .
 ```
 
 Deployment — Cloudflare Workers settings, the tunnel, Access, CORS, inviting users, and

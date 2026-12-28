@@ -3,7 +3,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -63,7 +63,7 @@ class Conversation:
 
 def utc_now() -> str:
     """Returns the current UTC time as an ISO 8601 string."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 @contextmanager
 def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
@@ -93,6 +93,9 @@ def init_conversation_db(db_path: Path) -> None:
     with connect(db_path) as connection:
         connection.executescript(
             """
+            -- One transaction: faster, and never left half done.
+            BEGIN;
+
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,

@@ -33,7 +33,6 @@ from src.db.finance_sqlite import finance_db
 from src.finance.fx import BASE_CURRENCY
 from src.finance.money import format_minor_units
 
-
 # Rows are excluded from every aggregate unless they are live.
 _LIVE = "t.deleted_at IS NULL AND t.occurred_at >= ? AND t.occurred_at < ?"
 

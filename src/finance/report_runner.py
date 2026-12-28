@@ -14,10 +14,10 @@ others.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Callable
 
 from src.auth.context import acting_as
 from src.auth.terms import TERMS_VERSION

@@ -34,19 +34,20 @@ Design (locked after discussion):
 Run: uv run python -m scripts.ingest_vault
 """
 
+import hashlib
+import json
 import os
 import re
-import json
-import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
-from datetime import datetime, timezone
+
+import pytesseract
 
 # os.environ["HF_HUB_OFFLINE"] = "1"
-
 from dotenv import load_dotenv
 from PIL import Image
-import pytesseract
-from src.db.vault_db import get_embedder, get_collection
+
+from src.db.vault_db import get_collection, get_embedder
 
 load_dotenv()
 
@@ -377,7 +378,7 @@ def process_note(note_path: Path, vault_path: Path) -> list[dict]:
 
     rel_path = str(note_path.relative_to(vault_path))
     folder = str(note_path.relative_to(vault_path).parent)
-    last_modified = datetime.fromtimestamp(note_path.stat().st_mtime, tz=timezone.utc).isoformat()
+    last_modified = datetime.fromtimestamp(note_path.stat().st_mtime, tz=UTC).isoformat()
 
     ordered_texts: list[tuple[str, str, str]] = []  # (chunk_type, chunk_text_without_prefix, header_title)
     all_wikilinks: list[str] = []
@@ -472,7 +473,7 @@ def upsert_docs(docs: list[dict]) -> None:
         return
     embeddings = embedder.encode([d["text"] for d in docs], normalize_embeddings=True).tolist()
     print(f"Upserting {len(docs)} docs with embeddings into ChromaDB collection '{collection.name}'...")
-    print(f"All docs ids : ")
+    print("All docs ids:")
     for d in docs:
         print(d["id"])
     collection.upsert(

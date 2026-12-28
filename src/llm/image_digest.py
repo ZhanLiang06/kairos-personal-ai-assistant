@@ -14,18 +14,20 @@ Nothing here is allowed to fail a chat turn. A digest that errors returns None,
 and the image still reaches the model as an image on the turn it was sent.
 """
 
+import logging
 import os
 from functools import lru_cache
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
-from rich import print as rprint
 
 from src.api.attachments import Attachment, load_attachment_base64
 from src.llm.langchain_agent import MODEL_NAME
 from src.usage.recorder import UsageRecorder
+
+logger = logging.getLogger(__name__)
 
 DIGEST_MODEL_NAME = os.environ.get("IMAGE_DIGEST_MODEL", MODEL_NAME)
 MAX_DIGEST_LENGTH = 4_000
@@ -52,10 +54,10 @@ class ImageDigest(BaseModel):
             "later turns, so anything omitted here is lost to the conversation."
         )
     )
-    merchant: Optional[str] = Field(
+    merchant: str | None = Field(
         default=None, description="Receipts only: the shop or vendor name."
     )
-    total: Optional[str] = Field(
+    total: str | None = Field(
         default=None,
         description=(
             "Receipts only: the final amount paid, as a positive decimal "
@@ -63,11 +65,11 @@ class ImageDigest(BaseModel):
             "separators. Leave empty if the total is not clearly legible."
         ),
     )
-    currency: Optional[str] = Field(
+    currency: str | None = Field(
         default=None,
         description="Receipts only: three-letter code such as MYR or CNY.",
     )
-    occurred_on: Optional[str] = Field(
+    occurred_on: str | None = Field(
         default=None,
         description="Receipts only: the date on the receipt as 'YYYY-MM-DD'.",
     )
@@ -139,10 +141,8 @@ def describe_attachment(attachment: Attachment) -> ImageDigest | None:
             ]
         )
     except Exception as digest_error:
-        rprint(
-            "[yellow]Image digest failed:[/yellow] "
-            f"{type(digest_error).__name__}: {digest_error}"
-        )
+        # The message can quote the image's text, so only its type is logged.
+        logger.warning("Image digest failed: %s", type(digest_error).__name__)
         return None
 
 

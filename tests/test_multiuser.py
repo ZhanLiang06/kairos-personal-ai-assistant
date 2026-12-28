@@ -193,3 +193,34 @@ def test_terms_gate_the_whole_app(data_dir, signing_key):
     response = client.get("/conversations", headers=headers)
     assert response.status_code == 403
     assert response.json()["detail"] == "terms_not_accepted"
+
+
+def test_square_brackets_do_not_break_a_thread(client, signing_key):
+    """History was once printed as Rich markup, so "[/b]" ended every later run."""
+    alice = login(signing_key, ALICE)
+    text = "why does [/b] or [/home/me] break"
+    first = chat(client, alice, text)
+
+    second = client.post(
+        "/chat/stream",
+        json={"message": "still there?", "conversation_id": first["conversation_id"]},
+        headers=alice,
+    )
+
+    assert first["reply"].endswith(text)
+    assert "still there?" in second.text and "event: error" not in second.text
+
+
+def test_chats_stay_out_of_the_shared_log(client, signing_key, caplog, capfd):
+    caplog.set_level("DEBUG", logger="src")
+    alice = login(signing_key, ALICE)
+    first = chat(client, alice, "my secret salary")
+    client.post(
+        "/chat/stream",
+        json={"message": "and my secret rent", "conversation_id": first["conversation_id"]},
+        headers=alice,
+    )
+
+    printed = capfd.readouterr()
+    assert first["conversation_id"] in caplog.text
+    assert "secret" not in caplog.text + printed.out + printed.err

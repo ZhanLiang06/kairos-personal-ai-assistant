@@ -41,7 +41,6 @@ from src.finance.summary import (
     week_summary,
 )
 
-
 ACCOUNT = "Test Account"
 
 

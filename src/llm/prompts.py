@@ -264,9 +264,3 @@ def build_system_prompt(capabilities: Capabilities) -> str:
         TIMEZONE_RULE,
     ]
     return "\n" + "\n\n".join(section.strip("\n") for section in sections if section.strip()) + "\n"
-
-
-# Everything switched on: the prompt as the owner sees it.
-SYSTEM_PROMPT = build_system_prompt(
-    Capabilities(finance=True, notes=True, todos=True, calendar=True)
-)

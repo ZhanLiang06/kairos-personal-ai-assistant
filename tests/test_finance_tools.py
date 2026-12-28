@@ -45,7 +45,6 @@ from src.tools.finance import (
     update_finance_transaction,
 )
 
-
 ACCOUNT = "Bank Accounts"
 
 

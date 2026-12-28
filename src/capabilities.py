@@ -10,11 +10,11 @@ and what the frontend shows, so the three cannot disagree.
 - calendar: anyone who has connected their own Google Calendar.
 """
 
-import os
 from dataclasses import asdict, dataclass
 
 from src.auth.context import current_user
 from src.auth.users import User
+from src.paths import vault_path
 from src.userspace import scope_for
 
 
@@ -30,7 +30,7 @@ class Capabilities:
 
 
 def capabilities_for(user: User) -> Capabilities:
-    has_vault = user.is_owner and bool(os.environ.get("VAULT_PATH"))
+    has_vault = user.is_owner and vault_path() is not None
     return Capabilities(
         finance=True,
         notes=has_vault,

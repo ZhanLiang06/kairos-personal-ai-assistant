@@ -32,6 +32,7 @@ Settings:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -41,13 +42,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from google_auth_oauthlib.flow import Flow
 from pydantic import BaseModel
-from rich import print as rprint
 
 from src.auth.context import current_user
 from src.auth.identity import is_local_host
 from src.auth.users import app_db
 from src.tools.google_calendar import SCOPES
 from src.userspace import current_scope
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/integrations/google", tags=["integrations"])
 
@@ -68,7 +70,7 @@ def _client_secrets_path() -> str:
     if not os.path.isfile(path):
         # Without this check a wrong path is a bare 500, which skips the CORS
         # middleware, so the browser only ever sees "Load failed".
-        rprint(f"[yellow]Google OAuth client file not found:[/yellow] {path}")
+        logger.warning("Google OAuth client file not found: %s", path)
         raise HTTPException(
             status_code=503,
             detail="Google Calendar connection is misconfigured: the OAuth client file is missing.",
@@ -175,7 +177,7 @@ def callback(
         flow = _flow(request, state=state, code_verifier=code_verifier)
         flow.fetch_token(code=code)
     except Exception as exc:
-        rprint(f"[yellow]Google token exchange failed:[/yellow] {type(exc).__name__}: {exc}")
+        logger.warning("Google token exchange failed: %s: %s", type(exc).__name__, exc)
         return back("error")
 
     credentials = flow.credentials
@@ -203,6 +205,6 @@ def disconnect() -> None:
     except (OSError, ValueError, requests.RequestException) as exc:
         # Still delete locally: the user asked Kairos to forget the calendar,
         # and they can remove it on Google's side themselves.
-        rprint(f"[yellow]Google token revoke failed:[/yellow] {type(exc).__name__}")
+        logger.warning("Google token revoke failed: %s", type(exc).__name__)
 
     token_path.unlink(missing_ok=True)

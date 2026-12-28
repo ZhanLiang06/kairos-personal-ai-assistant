@@ -20,8 +20,8 @@ frontend, which then cannot tell "not invited" from a network failure.
 """
 
 import json
+import logging
 
-from rich import print as rprint
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -29,6 +29,8 @@ from src.auth.context import acting_as
 from src.auth.identity import IdentityError, resolve_identity
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import resolve_user
+
+logger = logging.getLogger(__name__)
 
 PUBLIC_PATHS = {"/health"}
 
@@ -57,7 +59,7 @@ class AuthMiddleware:
         try:
             identity = await run_in_threadpool(resolve_identity, headers)
         except IdentityError as error:
-            rprint(f"[yellow]Rejected login:[/yellow] {error}")
+            logger.warning("Rejected login: %s", error)
             await _deny(send, 401, "not_authenticated")
             return
 

@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 # Where the single shared ledger lived before Kairos had accounts. Only the
@@ -108,6 +107,9 @@ def init_finance_db(
     with finance_db(db_path) as connection:
         connection.executescript(
             """
+            -- One transaction: faster, and never left half done.
+            BEGIN;
+
             -- Monotonic counters behind the design codes. Deliberately
             -- separate from the data: a hard DELETE lowers MAX(code), so
             -- allocating from the data alone would reuse a freed code and
@@ -475,6 +477,9 @@ def migrate_finance_db(
 
             connection.executescript(
                 """
+                -- One transaction: faster, and never left half done.
+                BEGIN;
+
                 CREATE UNIQUE INDEX IF NOT EXISTS
                     idx_accounts_code ON accounts (code);
                 CREATE UNIQUE INDEX IF NOT EXISTS
@@ -509,6 +514,9 @@ def _create_report_tables(connection: sqlite3.Connection) -> None:
     """
     connection.executescript(
         """
+        -- One transaction: faster, and never left half done.
+        BEGIN;
+
         CREATE TABLE IF NOT EXISTS report_settings (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             weekly_enabled INTEGER NOT NULL DEFAULT 1
@@ -557,6 +565,9 @@ def _create_auto_debit_tables(connection: sqlite3.Connection) -> None:
     """
     connection.executescript(
         """
+        -- One transaction: faster, and never left half done.
+        BEGIN;
+
         CREATE TABLE IF NOT EXISTS auto_debits (
             id INTEGER PRIMARY KEY,
 

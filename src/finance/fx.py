@@ -27,7 +27,6 @@ import httpx
 from src.db.finance_sqlite import FX_RATE_SCALE, finance_db
 from src.finance.money import scale_rate, to_decimal
 
-
 BASE_CURRENCY = "MYR"
 
 # Frankfurter publishes ECB reference rates, is free, needs no API key,

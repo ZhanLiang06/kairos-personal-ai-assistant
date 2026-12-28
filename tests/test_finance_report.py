@@ -16,7 +16,6 @@ import pytest
 
 from src.finance.service import add_account, add_category, record_transaction
 
-
 ACCOUNT = "Bank Accounts"
 API = "/api/finance"
 

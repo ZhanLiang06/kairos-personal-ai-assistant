@@ -87,11 +87,19 @@ def signed_in_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield user
 
 
+@pytest.fixture(scope="session")
+def schema_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One empty ledger, built once: creating the schema takes about a second."""
+    path = tmp_path_factory.mktemp("schema") / "finance.sqlite3"
+    init_finance_db(path)
+    return path
+
+
 @pytest.fixture
-def empty_db(tmp_path: Path) -> Path:
+def empty_db(schema_template: Path, tmp_path: Path) -> Path:
     """An empty finance database at the current schema version."""
     destination = tmp_path / "finance.sqlite3"
-    init_finance_db(destination)
+    shutil.copyfile(schema_template, destination)
 
     return destination
 

@@ -1,43 +1,38 @@
-# src/llm/langchain_agent.py
-import os
-from time import perf_counter
-
-# os.environ["HF_HUB_OFFLINE"] = "1"
-
-from typing import Optional, Any
 from collections.abc import Iterator
+from time import perf_counter
+from typing import Any
+from uuid import uuid4
+
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
-from rich import print as rprint
 
-from uuid import uuid4
 from src.capabilities import Capabilities, current_capabilities
 from src.llm.prompts import build_system_prompt
+from src.tools.finance import FINANCE_TOOLS
 from src.tools.general import format_current_time, get_current_time
+from src.tools.google_calendar import (
+    create_google_calendar_events,
+    delete_google_calendar_events,
+    list_google_calendar_events,
+    update_google_calendar_events,
+)
 from src.tools.obsidian import (
     list_vault_structure,
     search_notes,
 )
 from src.tools.todos import (
-    list_daily_todos,
     add_daily_todos,
-    update_daily_todos,
     delete_daily_todos,
+    list_daily_todos,
+    update_daily_todos,
 )
-from src.tools.google_calendar import (
-    create_google_calendar_events,
-    list_google_calendar_events,
-    update_google_calendar_events,
-    delete_google_calendar_events,
-)
-from src.tools.finance import FINANCE_TOOLS
 from src.usage.recorder import UsageRecorder
+
 load_dotenv()
 
 
-# MODEL_NAME = "openai/gpt-oss-120b"
 MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_AGENT_STEPS = 20
 
@@ -72,8 +67,8 @@ def build_runtime_context() -> str:
 
 def build_user_content(
     user_question: str,
-    runtime_context: Optional[str] = None,
-    images: Optional[list[dict[str, Any]]] = None,
+    runtime_context: str | None = None,
+    images: list[dict[str, Any]] | None = None,
 ) -> str | list[dict[str, Any]]:
     """The user turn: a plain string, or text plus images when any were sent.
 
@@ -106,9 +101,9 @@ def build_agent(capabilities: Capabilities | None = None):
 
 def run_agent(
     user_question: str,
-    history: Optional[list[BaseMessage]] = None,
-    runtime_context: Optional[str] = None,
-    images: Optional[list[dict[str, Any]]] = None,
+    history: list[BaseMessage] | None = None,
+    runtime_context: str | None = None,
+    images: list[dict[str, Any]] | None = None,
 ) -> list[BaseMessage]:
     
     agent = build_agent()
@@ -159,10 +154,10 @@ def node_messages(node_update: Any) -> list[BaseMessage]:
 
 def stream_agent_events(
     user_question: str,
-    history: Optional[list[BaseMessage]] = None,
-    runtime_context: Optional[str] = None,
-    images: Optional[list[dict[str, Any]]] = None,
-    conversation_id: Optional[str] = None,
+    history: list[BaseMessage] | None = None,
+    runtime_context: str | None = None,
+    images: list[dict[str, Any]] | None = None,
+    conversation_id: str | None = None,
 ) -> Iterator[dict[str, Any]]:
     
     started_at = perf_counter()
@@ -203,7 +198,6 @@ def stream_agent_events(
     )
 
     for update in update_stream:
-        print(update)
         if "model" in update:
             messages = node_messages(update["model"])
             if messages:
@@ -270,25 +264,3 @@ def stream_agent_events(
         yield final_event(message_text(latest_messages[-1]), run_id=run_id,**timing())
     else:
         yield final_event("", run_id=run_id,**timing())
-
-
-if __name__ == "__main__":
-    from src.auth.context import acting_as
-    from src.auth.users import get_user_by_email, owner_email
-
-    owner = get_user_by_email(owner_email())
-    if owner is None:
-        raise SystemExit("The owner has no account yet. Run scripts/migrate_to_multiuser.py first.")
-
-    messages = []
-    questions = ["wat did i do at my rnd intern at goreal"]
-
-    with acting_as(owner):
-        for question in questions:
-            messages = run_agent(question, messages)
-            print(messages[-1].content)
-
-    rprint("\n\nConversation history:")
-    for msg in messages:
-        rprint(msg)
-

@@ -47,7 +47,6 @@ from src.finance.service import (
 )
 from src.finance.summary import summarize
 
-
 ACCOUNT = "Bank Accounts"
 
 
@@ -719,3 +718,31 @@ def test_default_account_is_not_seeded_once_the_user_has_accounts(empty_db: Path
         record_transaction(
             amount="5.00", category="Food", account=ACCOUNT, db_path=empty_db
         )
+
+
+# --- Editing after something was deactivated ------------------------
+
+
+def test_transaction_stays_editable_after_its_category_is_deactivated(shop: Path):
+    stored = record_transaction("5", "Food", subcategory="Dining", db_path=shop)
+    deactivate_category("Food", db_path=shop)
+
+    updated = update_transaction(stored.code, note="lunch", amount="6", db_path=shop)
+
+    assert (updated.note, updated.amount_minor) == ("lunch", 600)
+    assert (updated.category, updated.subcategory) == ("Food", "Dining")
+
+
+def test_transaction_cannot_move_into_a_deactivated_category(shop: Path):
+    stored = record_transaction("5", "Food", db_path=shop)
+    deactivate_category("Transport", db_path=shop)
+
+    with pytest.raises(UnknownCategoryError):
+        update_transaction(stored.code, category="Transport", db_path=shop)
+
+
+def test_naming_the_same_category_keeps_the_subcategory(shop: Path):
+    stored = record_transaction("5", "Food", subcategory="Dining", db_path=shop)
+
+    for same in ("Food", "food"):
+        assert update_transaction(stored.code, category=same, db_path=shop).subcategory == "Dining"

@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 from src.llm.langchain_agent import MODEL_NAME
 from src.usage.recorder import UsageRecorder
 
-
 TITLE_MODEL_NAME = os.environ.get("CONVERSATION_TITLE_MODEL", MODEL_NAME)
 MAX_TITLE_LENGTH = 60
 MAX_CONTEXT_LENGTH = 1_200

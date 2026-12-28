@@ -51,7 +51,6 @@ from src.finance.money import (
     to_minor_units,
 )
 
-
 SHEET_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 # Excel's day zero. Excel treats 1900 as a leap year, so serial 1 is

@@ -1,7 +1,6 @@
 import os
 from datetime import date, datetime, time, timedelta
-from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from dotenv import load_dotenv
 from google.auth.exceptions import RefreshError
@@ -10,7 +9,6 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field, field_validator, model_validator
-from rich import print as rprint
 
 from src.userspace import current_scope
 
@@ -44,18 +42,18 @@ CATEGORY_COLOR_ID: dict[str, str] = {
 class CalendarEventDraft(BaseModel):
     title: str = Field(description="Event title.")
     event_date: str = Field(description="Event date in YYYY-MM-DD format.")
-    start_time: Optional[str] = Field(
+    start_time: str | None = Field(
         default=None,
         description="Start time in HH:MM 24-hour format or ISO datetime. Omit for an all-day event.",
     )
-    end_time: Optional[str] = Field(
+    end_time: str | None = Field(
         default=None,
         description="End time in HH:MM 24-hour format or ISO datetime. If omitted with start_time, defaults to 1 hour.",
     )
     timezone: str = Field(default=DEFAULT_TIMEZONE)
     category: CalendarCategory = Field(default="important")
-    description: Optional[str] = None
-    location: Optional[str] = None
+    description: str | None = None
+    location: str | None = None
 
     @field_validator("title", "event_date", "timezone")
     @classmethod
@@ -88,15 +86,15 @@ class CreateGoogleCalendarEventsInput(BaseModel):
 
 
 class ListGoogleCalendarEventsInput(BaseModel):
-    time_min: Optional[str] = Field(
+    time_min: str | None = Field(
         default=None,
         description="Lower time bound as YYYY-MM-DD or ISO datetime. Defaults to now.",
     )
-    time_max: Optional[str] = Field(
+    time_max: str | None = Field(
         default=None,
         description="Upper time bound as YYYY-MM-DD or ISO datetime. Optional.",
     )
-    query: Optional[str] = Field(
+    query: str | None = Field(
         default=None,
         description="Free-text search query for matching calendar events.",
     )
@@ -111,23 +109,23 @@ class UpdateGoogleCalendarEventPatch(BaseModel):
     event_id: str = Field(description="Google Calendar event ID from latest list_google_calendar_events result.")
     expected_title: str = Field(description="Current event title from latest list_google_calendar_events result.")
 
-    new_title: Optional[str] = None
-    new_event_date: Optional[str] = Field(
+    new_title: str | None = None
+    new_event_date: str | None = Field(
         default=None,
         description="New event date in YYYY-MM-DD format.",
     )
-    new_start_time: Optional[str] = Field(
+    new_start_time: str | None = Field(
         default=None,
         description="New start time in HH:MM 24-hour format or ISO datetime. Omit with new_event_date to keep all-day events all-day or keep timed events at their current start time.",
     )
-    new_end_time: Optional[str] = Field(
+    new_end_time: str | None = Field(
         default=None,
         description="New end time in HH:MM 24-hour format or ISO datetime. If omitted with new_start_time, defaults to 1 hour.",
     )
     new_timezone: str = Field(default=DEFAULT_TIMEZONE)
-    new_category: Optional[CalendarCategory] = None
-    new_description: Optional[str] = None
-    new_location: Optional[str] = None
+    new_category: CalendarCategory | None = None
+    new_description: str | None = None
+    new_location: str | None = None
 
     @field_validator("event_id", "expected_title")
     @classmethod
@@ -263,7 +261,7 @@ def _parse_time(value: str) -> time:
     return time.fromisoformat(cleaned)
 
 
-def _to_rfc3339_bound(value: Optional[str]) -> Optional[str]:
+def _to_rfc3339_bound(value: str | None) -> str | None:
     if value is None:
         return None
 
@@ -479,9 +477,9 @@ def create_google_calendar_events(
 
 @tool("list_google_calendar_events", args_schema=ListGoogleCalendarEventsInput)
 def list_google_calendar_events(
-    time_min: Optional[str] = None,
-    time_max: Optional[str] = None,
-    query: Optional[str] = None,
+    time_min: str | None = None,
+    time_max: str | None = None,
+    query: str | None = None,
     max_results: int = 10,
 ) -> str:
     """
@@ -516,8 +514,6 @@ def list_google_calendar_events(
 
         result = service.events().list(**request_kwargs).execute()
         items = result.get("items", [])
-        rprint("[bold cyan]Raw Google Calendar events:[/bold cyan]")
-        rprint(items)
 
     except Exception as exc:
         return f"Could not list Google Calendar events: {exc}"
@@ -560,7 +556,6 @@ def update_google_calendar_events(
                 calendarId=CALENDAR_ID,
                 eventId=update.event_id,
             ).execute()
-            rprint("Current event:", current_event)
             current_title = current_event.get("summary", "")
             if not _title_matches(update.expected_title, current_title):
                 errors.append(

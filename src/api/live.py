@@ -221,7 +221,7 @@ async def _stream(user_id: str) -> AsyncIterator[str]:
         while True:
             try:
                 message = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_SECONDS)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 yield ": keep-alive\n\n"
                 continue
             yield _frame("change", message)

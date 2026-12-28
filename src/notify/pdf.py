@@ -10,7 +10,7 @@ package itself. Emoji are left out because the embedded faces have none.
 from __future__ import annotations
 
 import io
-from functools import lru_cache
+from functools import cache
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
@@ -40,7 +40,7 @@ MARGIN = 18 * mm
 CONTENT_WIDTH = A4[0] - 2 * MARGIN
 
 
-@lru_cache(maxsize=None)
+@cache
 def _register(filename: str) -> str:
     """Register a TrueType face once per process; returns its reportlab name."""
     name = filename.removesuffix(".ttf")

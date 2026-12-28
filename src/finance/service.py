@@ -34,7 +34,6 @@ from src.finance.summary import month_bounds, summarize
 # ship tzdata, so ZoneInfo alone would fail here.
 from src.tools.general import DEFAULT_TIMEZONE, _resolve_timezone
 
-
 VALID_DIRECTIONS = ("expense", "income")
 VALID_SOURCES = ("manual", "agent", "import")
 
@@ -1240,27 +1239,37 @@ def update_transaction(
         )
 
     with finance_db(db_path) as connection:
-        account_id = _lookup_account_id(
-            connection, account if account is not None else existing.account
-        )
+        stored = connection.execute(
+            "SELECT account_id, category_id, subcategory_id FROM transactions "
+            "WHERE code = ? AND deleted_at IS NULL",
+            (normalized,),
+        ).fetchone()
+        if stored is None:
+            raise FinanceError(f"No live transaction with code {normalized}.")
 
-        category_name = category if category is not None else existing.category
-        category_id = _lookup_category_id(connection, category_name)
+        # Only a name that changed is looked up, because lookups accept active
+        # records only. A transaction must stay editable after its account or
+        # category is deactivated.
+        account_id, category_id, subcategory_id = stored
+        category_name = existing.category
 
-        # A category change invalidates the old subcategory, since
-        # subcategories belong to exactly one category.
-        if isinstance(subcategory, _Unset):
-            wanted_subcategory = (
-                existing.subcategory if category is None else None
-            )
-        else:
-            wanted_subcategory = subcategory
+        if account is not None and account.strip() != existing.account:
+            account_id = _lookup_account_id(connection, account)
 
-        subcategory_id: int | None = None
-        if wanted_subcategory:
-            subcategory_id = _lookup_subcategory_id(
-                connection, category_id, category_name, wanted_subcategory
-            )
+        if category is not None and category.strip() != existing.category:
+            category_name = category
+            new_category_id = _lookup_category_id(connection, category)
+            # Subcategories belong to exactly one category, so a move drops it.
+            if new_category_id != category_id:
+                category_id, subcategory_id = new_category_id, None
+
+        if not isinstance(subcategory, _Unset):
+            if not subcategory:
+                subcategory_id = None
+            elif subcategory_id is None or subcategory.strip() != existing.subcategory:
+                subcategory_id = _lookup_subcategory_id(
+                    connection, category_id, category_name, subcategory
+                )
 
         connection.execute(
             """

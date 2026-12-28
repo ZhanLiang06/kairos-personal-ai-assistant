@@ -1,11 +1,12 @@
-from typing import Optional
-from src.db.vault_db import get_embedder, get_collection
+
+from src.db.vault_db import get_collection, get_embedder
+
 
 def search_notes(
         query: str,
         k: int = 5,
-        max_distance: Optional[float] = None,
-        where: Optional[dict] = None,
+        max_distance: float | None = None,
+        where: dict | None = None,
 ) -> list[dict]:
     """
     Search the Obsidian vault's embedded chunks for the most relevant matches.
@@ -50,13 +51,3 @@ def search_notes(
         matches = [m for m in matches if m["distance"] <= max_distance]
 
     return matches
-
-if __name__ == "__main__":
-    # Example usage
-    results = search_notes("what did I learn about LangGraph state management", k=5)
-    for r in results:
-        print(f"distance: {r['distance']:.4f}")
-        print(f"folder: {r['metadata'].get('folder')}")
-        print(f"title: {r['metadata'].get('title')}")
-        print(f"text preview: {r['text'][:150]}...")
-        print("-" * 40)
