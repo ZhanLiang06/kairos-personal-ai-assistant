@@ -46,6 +46,7 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def client(data_dir: Path, signing_key, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     from src.api import main
+    from src.conversations import chat
 
     def fake_agent(message, history=None, runtime_context=None, images=None, conversation_id=None):
         # Reads the current user from inside the stream, which Starlette runs
@@ -56,9 +57,9 @@ def client(data_dir: Path, signing_key, monkeypatch: pytest.MonkeyPatch) -> Test
         time.sleep(0.05)
         yield {"event": "final", "data": {"reply": f"{email} said: {message}", "run_id": "r1"}}
 
-    monkeypatch.setattr(main, "stream_agent_events", fake_agent)
-    monkeypatch.setattr(main, "generate_conversation_title", lambda text: f"Title by {current_user().email}")
-    monkeypatch.setattr(main, "describe_attachments", lambda attachments: attachments)
+    monkeypatch.setattr(chat, "stream_agent_events", fake_agent)
+    monkeypatch.setattr(chat, "generate_conversation_title", lambda text: f"Title by {current_user().email}")
+    monkeypatch.setattr(chat, "describe_attachments", lambda attachments: attachments)
 
     test_client = TestClient(main.app, base_url="https://kairos-api.zhanliang.dev")
     for email in (ALICE, BOB):

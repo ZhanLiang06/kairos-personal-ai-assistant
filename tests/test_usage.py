@@ -112,15 +112,15 @@ def test_a_call_shows_as_running_until_it_ends(signed_in_user, announced):
 
 
 def test_the_agents_calls_carry_the_thread_and_the_run(signed_in_user, announced, monkeypatch):
-    from src.llm import langchain_agent
+    from src.conversations import agent
 
-    monkeypatch.setattr(langchain_agent, "tools_for", lambda capabilities: [])
+    monkeypatch.setattr(agent, "tools_for", lambda capabilities: [])
     monkeypatch.setattr(
-        langchain_agent,
+        agent,
         "build_model",
         lambda feature, model_name, temperature: fake_model(feature),
     )
-    events = list(langchain_agent.stream_agent_events("hello", conversation_id="thread-9"))
+    events = list(agent.stream_agent_events("hello", conversation_id="thread-9"))
 
     with store._db() as connection:
         (row,) = connection.execute("SELECT * FROM model_calls").fetchall()
@@ -132,8 +132,8 @@ def test_the_agents_calls_carry_the_thread_and_the_run(signed_in_user, announced
 @pytest.mark.parametrize(
     ("module", "builder", "feature"),
     [
-        ("src.llm.conversation_title", "build_title_model", "title"),
-        ("src.llm.image_digest", "build_digest_model", "image"),
+        ("src.conversations.title", "build_title_model", "title"),
+        ("src.conversations.image_digest", "build_digest_model", "image"),
         ("src.finance.commentary", "build_report_model", "finance"),
     ],
 )

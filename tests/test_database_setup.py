@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from src.auth.users import init_app_db
-from src.db.conver_sqlite import init_conversation_db
+from src.conversations.database import init_conversation_db
 from src.finance.database import init_finance_db
 
 

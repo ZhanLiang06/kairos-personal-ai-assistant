@@ -28,9 +28,10 @@ ConversationEventType = Literal[
 
 ConversationTitleSource = Literal["pending", "generated", "user"]
 
+
 @dataclass
 class ConversationEvent:
-    id:int
+    id: int
     conversation_id: str
     event_type: ConversationEventType
     content: str | None
@@ -47,6 +48,19 @@ class ConversationEvent:
     # JSON list of stored image records, on user messages that carried images.
     attachments_json: str | None = None
 
+    @property
+    def attachments(self) -> list[dict[str, Any]]:
+        if not self.attachments_json:
+            return []
+
+        try:
+            parsed = json.loads(self.attachments_json)
+        except json.JSONDecodeError:
+            return []
+
+        return parsed if isinstance(parsed, list) else []
+
+
 @dataclass
 class ConversationSummary:
     id: int
@@ -54,6 +68,7 @@ class ConversationSummary:
     summary: str
     covers_through_event_id: int
     created_at: str
+
 
 @dataclass
 class Conversation:
@@ -85,6 +100,7 @@ def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
             yield conn
     finally:
         conn.close()
+
 
 def init_conversation_db(db_path: Path) -> None:
     with connect(db_path) as connection:
@@ -216,6 +232,7 @@ def set_user_conversation_title(
 
     return cursor.rowcount == 1
 
+
 def add_conversation_event(
     conversation_id: str,
     event_type: ConversationEventType,
@@ -300,6 +317,7 @@ def add_user_message(
         attachments=attachments,
     )
 
+
 def add_assistant_message(conversation_id: str, content: str, run_id: str | None = None) -> int:
     return add_conversation_event(
         conversation_id=conversation_id,
@@ -307,6 +325,7 @@ def add_assistant_message(conversation_id: str, content: str, run_id: str | None
         content=content,
         run_id=run_id,
     )
+
 
 def add_tool_call(
     conversation_id: str,
@@ -326,6 +345,7 @@ def add_tool_call(
         status="requested",
         run_id=run_id,
     )
+
 
 def add_tool_result(
     conversation_id: str,
@@ -349,6 +369,7 @@ def add_tool_result(
         run_id=run_id,
     )
 
+
 def save_summary(
     conversation_id: str,
     summary: str,
@@ -370,6 +391,7 @@ def save_summary(
 
     return int(cursor.lastrowid)
 
+
 def get_latest_summary(conversation_id: str) -> ConversationSummary | None:
     with connect() as connection:
         row = connection.execute(
@@ -383,16 +405,8 @@ def get_latest_summary(conversation_id: str) -> ConversationSummary | None:
             (conversation_id,),
         ).fetchone()
 
-    if row is None:
-        return None
+    return ConversationSummary(**dict(row)) if row is not None else None
 
-    return ConversationSummary(
-        id=row["id"],
-        conversation_id=row["conversation_id"],
-        summary=row["summary"],
-        covers_through_event_id=row["covers_through_event_id"],
-        created_at=row["created_at"],
-    )
 
 def get_conversation(conversation_id: str) -> Conversation | None:
     with connect() as connection:
@@ -405,68 +419,31 @@ def get_conversation(conversation_id: str) -> Conversation | None:
             (conversation_id,),
         ).fetchone()
 
-    if row is None:
-        return None
+    return Conversation(**dict(row)) if row is not None else None
 
-    return Conversation(
-        id=row["id"],
-        title=row["title"],
-        title_source=row["title_source"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-    )
 
-def get_conversation_events(conversation_id: str) -> list[ConversationEvent]:
-    with connect() as connection:
-        rows = connection.execute(
-            """
-            SELECT *
-            FROM conversation_events
-            WHERE conversation_id = ?
-            ORDER BY id ASC
-            """,
-            (conversation_id,),
-        ).fetchall()
-
-    return [_row_to_event(row) for row in rows]
-
-def get_events_after(
+def get_conversation_events(
     conversation_id: str,
-    event_id: int,
+    after_event_id: int = 0,
 ) -> list[ConversationEvent]:
+    """A conversation's events, oldest first."""
     with connect() as connection:
         rows = connection.execute(
             """
-            SELECT *
+            SELECT id, conversation_id, event_type, content, runtime_context,
+                   tool_name, tool_call_id, tool_call_batch_id, tool_args_json,
+                   tool_result, tool_result_preview, status, run_id, created_at,
+                   attachments_json
             FROM conversation_events
             WHERE conversation_id = ?
               AND id > ?
             ORDER BY id ASC
             """,
-            (conversation_id, event_id),
+            (conversation_id, after_event_id),
         ).fetchall()
 
-    return [_row_to_event(row) for row in rows]
+    return [ConversationEvent(**dict(row)) for row in rows]
 
-#helper
-def _row_to_event(row: sqlite3.Row) -> ConversationEvent:
-    return ConversationEvent(
-        id=row["id"],
-        conversation_id=row["conversation_id"],
-        event_type=row["event_type"],
-        content=row["content"],
-        runtime_context=row["runtime_context"],
-        tool_name=row["tool_name"],
-        tool_call_id=row["tool_call_id"],
-        tool_call_batch_id=row["tool_call_batch_id"],
-        tool_args_json=row["tool_args_json"],
-        tool_result=row["tool_result"],
-        tool_result_preview=row["tool_result_preview"],
-        status=row["status"],
-        run_id=row["run_id"],
-        created_at=row["created_at"],
-        attachments_json=row["attachments_json"],
-    )
 
 def add_run_error(
     conversation_id: str,
@@ -481,35 +458,15 @@ def add_run_error(
         run_id=run_id,
     )
 
+
 def get_conversation_attachment_ids(conversation_id: str) -> list[str]:
     """Every stored image id in a thread, so deleting it can drop the files too."""
-    attachment_ids: list[str] = []
-
-    with connect() as connection:
-        rows = connection.execute(
-            """
-            SELECT attachments_json
-            FROM conversation_events
-            WHERE conversation_id = ?
-              AND attachments_json IS NOT NULL
-            """,
-            (conversation_id,),
-        ).fetchall()
-
-    for row in rows:
-        try:
-            attachments = json.loads(row["attachments_json"])
-        except json.JSONDecodeError:
-            continue
-
-        if isinstance(attachments, list):
-            attachment_ids.extend(
-                attachment["id"]
-                for attachment in attachments
-                if isinstance(attachment, dict) and attachment.get("id")
-            )
-
-    return attachment_ids
+    return [
+        attachment["id"]
+        for event in get_conversation_events(conversation_id)
+        for attachment in event.attachments
+        if isinstance(attachment, dict) and attachment.get("id")
+    ]
 
 
 def delete_conversation(conversation_id: str) -> None:
@@ -525,7 +482,8 @@ def delete_conversation(conversation_id: str) -> None:
         connection.execute(
             "DELETE FROM conversations WHERE id = ?",
             (conversation_id,),
-        )   
+        )
+
 
 def list_conversations() -> list[Conversation]:
     with connect() as connection:
@@ -537,16 +495,8 @@ def list_conversations() -> list[Conversation]:
             """
         ).fetchall()
 
-    return [
-        Conversation(
-            id=row["id"],
-            title=row["title"],
-            title_source=row["title_source"],
-            created_at=row["created_at"],
-            updated_at=row["updated_at"],
-        )
-        for row in rows
-    ]
+    return [Conversation(**dict(row)) for row in rows]
+
 
 def _ensure_column(
     connection: sqlite3.Connection,

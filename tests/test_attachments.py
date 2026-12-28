@@ -25,7 +25,7 @@ from src.conversations.attachments import (
     save_attachment,
     save_attachments,
 )
-from src.llm.image_digest import digest_context
+from src.conversations.image_digest import digest_context
 
 
 @pytest.fixture(autouse=True)

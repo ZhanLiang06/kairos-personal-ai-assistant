@@ -14,7 +14,7 @@ import pytest
 
 from scripts.migrate_to_multiuser import MigrationError, migrate
 from src.auth.users import get_user_by_email
-from src.db.conver_sqlite import init_conversation_db
+from src.conversations.database import init_conversation_db
 from src.finance.database import init_finance_db, ledger_for
 from src.userspace import UserScope
 

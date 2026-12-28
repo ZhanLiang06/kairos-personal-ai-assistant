@@ -87,7 +87,7 @@ class Attachment:
     """What the rest of the app knows about a stored image.
 
     Everything from `kind` down is filled in after storage by
-    `src.llm.image_digest`. It lives on the record rather than in a side table
+    `src.conversations.image_digest`. It lives on the record rather than in a side table
     because it is what replays into conversation history in place of the
     pixels, and history is rebuilt from these rows.
     """

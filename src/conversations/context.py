@@ -2,18 +2,18 @@ import json
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from src.db.conver_sqlite import (
+from src.conversations.database import (
     ConversationEvent,
-    get_events_after,
+    get_conversation_events,
     get_latest_summary,
 )
-from src.llm.image_digest import digest_context
+from src.conversations.image_digest import digest_context
 
 
 def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
     latest_summary = get_latest_summary(conversation_id)
     covered_event_id = latest_summary.covers_through_event_id if latest_summary else 0
-    events = get_events_after(conversation_id, covered_event_id)
+    events = get_conversation_events(conversation_id, after_event_id=covered_event_id)
 
     history: list[BaseMessage] = []
 
@@ -28,26 +28,7 @@ def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
             )
         )
 
-    # recent_tool_event_ids = _recent_tool_event_ids(events)
-    # older_tool_context_lines: list[str] = []
     tool_group: list[ConversationEvent] = []
-
-    # def flush_older_tool_context() -> None:
-    #     nonlocal older_tool_context_lines
-
-    #     if not older_tool_context_lines:
-    #         return
-
-    #     history.append(
-    #         HumanMessage(
-    #             content=(
-    #                 "Older tool/execution context for reference only. "
-    #                 "This is not a new user request.\n\n"
-    #                 + "\n".join(older_tool_context_lines)
-    #             )
-    #         )
-    #     )
-    #     older_tool_context_lines = []
 
     def flush_tool_group() -> None:
         nonlocal tool_group
@@ -61,15 +42,9 @@ def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
     for event in events:
         if event.event_type in {"tool_call", "tool_result"}:
             tool_group.append(event)
-            # if event.id in recent_tool_event_ids:
-            #     tool_group.append(event)
-            # else:
-            #     flush_tool_group()
-            #     older_tool_context_lines.append(_format_tool_event_note(event))
             continue
 
         flush_tool_group()
-        # flush_older_tool_context()
 
         # A message whose whole content was an image has no text, so testing
         # the text alone would drop the turn and everything read off it.
@@ -91,17 +66,8 @@ def build_conversation_context(conversation_id: str) -> list[BaseMessage]:
             )
 
     flush_tool_group()
-    # flush_older_tool_context()
 
     return history
-
-
-# def _recent_tool_event_ids(events: list[ConversationEvent]) -> set[int]:
-#     tool_events = [
-#         event for event in events
-#         if event.event_type in {"tool_call", "tool_result"}
-#     ]
-#     return {event.id for event in tool_events[-RECENT_TOOL_EVENT_LIMIT:]}
 
 
 def _append_tool_group(
@@ -259,24 +225,8 @@ def _format_user_message_for_context(event: ConversationEvent) -> str:
     # sent, never as the pixels. Re-sending a 1568px image costs about a
     # thousand tokens on every subsequent turn; its digest costs a couple of
     # hundred, and it was already paid for once.
-    attachments = _parse_attachments(event.attachments_json)
-    if not attachments:
-        return message
-
-    context = digest_context(attachments)
+    context = digest_context(event.attachments)
     return f"{message}\n\n{context}" if context else message
-
-
-def _parse_attachments(attachments_json: str | None) -> list[dict]:
-    if not attachments_json:
-        return []
-
-    try:
-        parsed = json.loads(attachments_json)
-    except json.JSONDecodeError:
-        return []
-
-    return parsed if isinstance(parsed, list) else []
 
 
 def _shorten(text: str, limit: int = 800) -> str:

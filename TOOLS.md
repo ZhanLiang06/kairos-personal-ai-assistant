@@ -1,9 +1,9 @@
 # Tool reference
 
 Every tool the Kairos agent can call, grouped by domain. The list is registered in
-[`src/llm/langchain_agent.py`](src/llm/langchain_agent.py); the rules governing *when*
+[`src/conversations/agent.py`](src/conversations/agent.py); the rules governing *when*
 the model is allowed to reach for each one live in
-[`src/llm/prompts.py`](src/llm/prompts.py).
+[`src/conversations/prompts.py`](src/conversations/prompts.py).
 
 Two conventions run through all of them:
 

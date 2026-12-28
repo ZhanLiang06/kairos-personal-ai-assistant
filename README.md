@@ -271,15 +271,13 @@ src/
   ai_model.py  sets up every model call, so its tokens are counted
   live.py      tells a user's other open tabs that something changed
   api/         FastAPI app — chat SSE, conversations, finance, calendar, account, Google connect
-  conversations/  the images attached to chats
-  llm/         agent construction, prompts, conversation context
+  conversations/  chat runs, the agent and its prompts, stored threads, images, titles
   tools/       LangChain tools: obsidian, todos, google_calendar, finance, general
   finance/     the ledger: transactions, categories, budgets, auto debits, summaries, exchange rates
   notify/      the emailed finance reports: rendering, sending, the daily run
   usage/       token tracking: the call recorder, the log, and model prices
   retrieval/   vault search + folder manifest
-  db/          the conversations database and the Chroma vault store
-  logging/     agent event log
+  db/          first-use database setup and the Chroma vault store
 web/           React + Vite frontend (chat page, finance page, skins)
 scripts/       vault ingestion, the file watcher, Google OAuth, invites, and the data migration
 tests/         pytest suite over the finance module, tools, and API
