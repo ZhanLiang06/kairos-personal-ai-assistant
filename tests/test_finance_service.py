@@ -14,38 +14,40 @@ from pathlib import Path
 
 import pytest
 
-from src.finance.codes import InvalidCodeError
-from src.finance.database import FX_RATE_SCALE, finance_db
-from src.finance.fx import set_exchange_rate_setting
-from src.finance.service import (
-    FinanceError,
-    UnknownCategoryError,
-    UnknownSubcategoryError,
-    add_account,
-    add_category,
-    add_subcategory,
+from src.finance.accounts import add_account
+from src.finance.budgets import (
     budget_progress,
-    deactivate_category,
-    deactivate_subcategory,
     delete_budget,
-    delete_transaction,
     get_goal,
-    get_transaction_by_code,
     list_budgets,
-    list_categories,
-    list_deleted_transactions,
-    list_subcategories,
-    list_transactions,
     normalize_month,
-    record_transaction,
-    restore_transaction,
     set_budget,
     set_goal,
+)
+from src.finance.categories import (
+    add_category,
+    add_subcategory,
+    deactivate_category,
+    deactivate_subcategory,
+    list_categories,
+    list_subcategories,
     update_category,
     update_subcategory,
+)
+from src.finance.codes import InvalidCodeError
+from src.finance.database import FX_RATE_SCALE, finance_db
+from src.finance.errors import FinanceError, UnknownCategoryError, UnknownSubcategoryError
+from src.finance.fx import set_exchange_rate_setting
+from src.finance.summary import summarize
+from src.finance.transactions import (
+    delete_transaction,
+    get_transaction_by_code,
+    list_deleted_transactions,
+    list_transactions,
+    record_transaction,
+    restore_transaction,
     update_transaction,
 )
-from src.finance.summary import summarize
 
 ACCOUNT = "Bank Accounts"
 
@@ -507,7 +509,7 @@ def test_rename_subcategory(shop: Path):
     renamed = update_subcategory("Food", "Dining", "Eating out", db_path=shop)
 
     assert renamed.name == "Eating out"
-    assert renamed.category_name == "Food"
+    assert renamed.category == "Food"
 
     names = {s.name for s in list_subcategories(category="Food", db_path=shop)}
     assert names == {"Groceries", "Eating out"}
@@ -543,7 +545,7 @@ def test_same_subcategory_name_under_another_category_is_fine(shop: Path):
     renamed = update_subcategory("Transport", "Taxi", "Groceries", db_path=shop)
 
     assert renamed.name == "Groceries"
-    assert renamed.category_name == "Transport"
+    assert renamed.category == "Transport"
 
 
 def test_rename_subcategory_rejects_an_empty_name(shop: Path):

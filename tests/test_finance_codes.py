@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from src.finance.categories import add_category, add_subcategory, list_categories, list_subcategories
 from src.finance.codes import (
     CODE_SPECS,
     InvalidCodeError,
@@ -32,15 +33,7 @@ from src.finance.database import (
     init_finance_db,
     migrate_finance_db,
 )
-from src.finance.service import (
-    add_category,
-    add_subcategory,
-    get_transaction,
-    get_transaction_by_code,
-    list_categories,
-    list_subcategories,
-    record_transaction,
-)
+from src.finance.transactions import get_transaction, get_transaction_by_code, record_transaction
 
 ACCOUNT = "Test Account"
 

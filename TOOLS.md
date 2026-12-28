@@ -19,7 +19,7 @@ Two conventions run through all of them:
 | [Obsidian notes](#obsidian-notes) | 2 | ChromaDB + vault manifest |
 | [Daily todos](#daily-todos) | 4 | markdown files in the vault |
 | [Google Calendar](#google-calendar) | 4 | Google Calendar API |
-| [Finance](#finance) | 20 | SQLite ledger via `src/finance/service.py` |
+| [Finance](#finance) | 20 | SQLite ledger via `src/finance` |
 
 ---
 

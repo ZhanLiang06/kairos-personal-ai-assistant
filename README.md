@@ -74,7 +74,7 @@ Every user gets a **weekly report** (Monday, covering last Monday–Sunday) and 
 - budgets and the monthly goal (monthly);
 - a short AI **analysis** at the end.
 
-The figures all come from the same SQLite aggregation as the dashboard. The model gets them, plus the period's transactions, and a small exact calculator (`calc_sum`, `calc_difference`, `calc_percent_change`, `calc_share`, `calc_average`, `calc_ratio`). It may not do arithmetic itself: every number in its text must appear in the facts or in a calculator result, and any sentence with a number from anywhere else is dropped before the email is built (`src/llm/finance_report.py`).
+The figures all come from the same SQLite aggregation as the dashboard. The model gets them, plus the period's transactions, and a small exact calculator (`calc_sum`, `calc_difference`, `calc_percent_change`, `calc_share`, `calc_average`, `calc_ratio`). It may not do arithmetic itself: every number in its text must appear in the facts or in a calculator result, and any sentence with a number from anywhere else is dropped before the email is built (`src/finance/commentary.py`).
 
 Mail goes out over SMTP from the owner's Gmail account, which is free and needs no domain. Turn on 2-Step Verification, create an [app password](https://myaccount.google.com/apppasswords), and set in `.env`:
 
@@ -107,7 +107,7 @@ A few decisions worth knowing:
 - **The frontend is fully separate.** FastAPI serves JSON and nothing else; the Vite build is deployed to Cloudflare Pages, and the API is reached over its own domain.
 - **Replies stream over SSE.** Each agent step — tool requested, tool result, final answer — is its own event carrying `elapsed_ms` and `step_ms`, which is what the run trace renders.
 - **Conversations are persisted** in SQLite as an event log (user messages, tool calls, tool results, assistant replies, run errors), so history rebuilds exactly. Thread titles are generated in a background thread and pushed down the same stream when ready.
-- **The agent and the dashboard share one finance module.** Both call `src/finance/service.py`; no SQL or money arithmetic lives in the tool layer, so the two paths cannot drift.
+- **The agent and the dashboard share one finance module.** Both call `src/finance`; no SQL or money arithmetic lives in the tool layer, so the two paths cannot drift.
 - **Money is stored in minor units** with the FX rate locked onto the transaction at record time, so editing a rate policy never rewrites history. Rates come from the Frankfurter API, and there is no silent fallback — an unresolvable rate is an error, not a wrong number.
 - **The agent addresses records by design code** (`TXN-000339`), never by list position.
 
@@ -145,7 +145,7 @@ flowchart LR
     N1 --> NS(["ChromaDB + vault manifest"])
     T1 --> TS(["markdown files in the vault"])
     C1 --> CS(["Google Calendar API"])
-    F1 --> FS(["SQLite ledger<br/>src/finance/service.py"])
+    F1 --> FS(["SQLite ledger<br/>src/finance"])
     F2 --> FS
     F3 --> FS
     F4 --> FS
@@ -274,7 +274,7 @@ src/
   conversations/  the images attached to chats
   llm/         agent construction, prompts, conversation context
   tools/       LangChain tools: obsidian, todos, google_calendar, finance, general
-  finance/     the ledger: service, summary, money, fx, codes, its database, AI commentary
+  finance/     the ledger: transactions, categories, budgets, auto debits, summaries, exchange rates
   notify/      the emailed finance reports: rendering, sending, the daily run
   usage/       token tracking: the call recorder, the log, and model prices
   retrieval/   vault search + folder manifest

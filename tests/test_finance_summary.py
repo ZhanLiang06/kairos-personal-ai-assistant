@@ -23,10 +23,10 @@ from pathlib import Path
 
 import pytest
 
+from src.finance.categories import add_category, add_subcategory
 from src.finance.database import FX_RATE_SCALE, finance_db
 from src.finance.fx import set_exchange_rate_setting
 from src.finance.money import format_minor_units
-from src.finance.service import add_category, add_subcategory, record_transaction
 from src.finance.summary import (
     PeriodSummary,
     all_time_summary,
@@ -40,6 +40,7 @@ from src.finance.summary import (
     week_bounds,
     week_summary,
 )
+from src.finance.transactions import record_transaction
 
 ACCOUNT = "Test Account"
 

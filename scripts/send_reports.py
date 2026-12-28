@@ -51,7 +51,7 @@ def _add_demo_budgets(copy: Path, today: date) -> None:
     """Budgets and a goal on the preview copy only, so their layout can be reviewed."""
     from decimal import Decimal
 
-    from src.finance import service, summary
+    from src.finance import budgets, summary
     from src.finance.money import from_minor_units
 
     start, end = latest_period("monthly", today)
@@ -59,8 +59,8 @@ def _add_demo_budgets(copy: Path, today: date) -> None:
     spending = [entry for entry in period.by_category if entry.expense_minor > 0][:3]
     for entry, ratio in zip(spending, (Decimal("0.8"), Decimal("1.05"), Decimal("1.6"))):
         limit = (from_minor_units(entry.expense_minor) / ratio).quantize(Decimal("1"))
-        service.set_budget(start, entry.category, max(limit, Decimal("1")), db_path=copy)
-    service.set_goal(start, target_income="5000", target_savings="1000", db_path=copy)
+        budgets.set_budget(start, entry.category, max(limit, Decimal("1")), db_path=copy)
+    budgets.set_goal(start, target_income="5000", target_savings="1000", db_path=copy)
 
 
 def preview(

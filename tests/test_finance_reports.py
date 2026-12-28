@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from src.finance import report_store, summary
+from src.finance.budgets import set_budget, set_goal
+from src.finance.categories import add_category
 from src.finance.database import (
     SCHEMA_VERSION,
     finance_db,
@@ -29,7 +31,7 @@ from src.finance.reports import (
     last_completed_month,
     last_completed_week,
 )
-from src.finance.service import add_category, record_transaction, set_budget, set_goal
+from src.finance.transactions import record_transaction
 from src.notify import mailer
 from src.notify.render import build_message, render, subject_for
 from src.notify.skins import MODES, SKINS, TOKENS, get_skin

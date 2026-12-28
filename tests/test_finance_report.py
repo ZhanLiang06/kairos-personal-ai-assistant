@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from src.finance.service import add_account, add_category, record_transaction
+from src.finance.accounts import add_account
+from src.finance.categories import add_category
+from src.finance.transactions import record_transaction
 
 ACCOUNT = "Bank Accounts"
 API = "/api/finance"

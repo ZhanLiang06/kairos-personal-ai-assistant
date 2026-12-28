@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from src.finance import auto_debit, service
+from src.finance import auto_debit, categories, errors, transactions
 from src.finance.auto_debit import (
     create_auto_debit,
     delete_auto_debit,
@@ -38,16 +38,16 @@ def clock(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.fixture
 def db(empty_db: Path, clock):
-    service.add_category("Bills", emoji="🧾", db_path=empty_db)
-    service.add_category("Fun", db_path=empty_db)
-    service.add_subcategory("Bills", "Internet", db_path=empty_db)
+    categories.add_category("Bills", emoji="🧾", db_path=empty_db)
+    categories.add_category("Fun", db_path=empty_db)
+    categories.add_subcategory("Bills", "Internet", db_path=empty_db)
     with use_finance_db(empty_db):
         yield empty_db
 
 
 def days() -> list[str]:
     """Every recorded transaction's date, oldest first."""
-    rows = service.list_transactions(limit=500).transactions
+    rows = transactions.list_transactions(limit=500).transactions
     return sorted(row.occurred_at[:10] for row in rows)
 
 
@@ -85,7 +85,7 @@ def test_starting_today_records_now_and_only_once(db):
     assert (created.code, created.next_due_on) == ("DEB-001", "2026-02-10")
     assert post_due() == 0
 
-    [row] = service.list_transactions().transactions
+    [row] = transactions.list_transactions().transactions
     assert (row.occurred_at, row.note, row.category) == ("2026-01-10T00:00:00", "Fibre", "Bills")
     assert (row.direction, row.base_amount_minor) == ("expense", 9900)
 
@@ -127,15 +127,15 @@ def test_the_deadline_is_inclusive_then_it_ends(db, clock):
     ],
 )
 def test_bad_input_is_refused(db, changes):
-    with pytest.raises(service.FinanceError):
+    with pytest.raises(errors.FinanceError):
         make(**changes)
     assert list_auto_debits() == []
 
 
 def test_a_deleted_transaction_is_not_recorded_again(db):
     make()
-    [row] = service.list_transactions().transactions
-    service.delete_transaction(row.code)
+    [row] = transactions.list_transactions().transactions
+    transactions.delete_transaction(row.code)
     update_auto_debit("DEB-001", frequency="weekly")
     assert post_due() == 0
     assert days() == []
@@ -184,10 +184,10 @@ def test_an_edit_applies_from_the_next_debit(db, clock):
     updated = update_auto_debit("DEB-001", amount="120", category="Fun")
     # 10 February was already due, so it went through on the old terms.
     assert updated.subcategory is None
-    assert [row.amount_minor for row in service.list_transactions().transactions] == [9900, 9900]
+    assert [row.amount_minor for row in transactions.list_transactions().transactions] == [9900, 9900]
     clock("2026-03-10")
     post_due()
-    newest = service.list_transactions().transactions[0]
+    newest = transactions.list_transactions().transactions[0]
     assert (newest.amount_minor, newest.category) == (12000, "Fun")
 
 
@@ -212,7 +212,7 @@ def test_saving_while_debits_are_recorded_never_clashes(db, clock):
     make(start_on="2026-01-11", frequency="weekly")
     clock("2026-03-01")
     with ThreadPoolExecutor(8) as pool:
-        saves = [pool.submit(service.record_transaction, "5", "Fun") for _ in range(12)]
+        saves = [pool.submit(transactions.record_transaction, "5", "Fun") for _ in range(12)]
         posts = [pool.submit(post_due) for _ in range(4)]
         codes = {job.result().code for job in saves}
         assert sum(job.result() for job in posts) == 8

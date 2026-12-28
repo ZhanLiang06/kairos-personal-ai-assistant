@@ -33,12 +33,15 @@ from pathlib import Path
 
 from src.core import clock
 from src.core.clock import utc_now
-from src.finance import service
+from src.finance.accounts import DEFAULT_ACCOUNT, lookup_account_id
+from src.finance.categories import lookup_category_id, lookup_subcategory_id
 from src.finance.codes import code_for_table, next_code
 from src.finance.database import finance_db
+from src.finance.errors import FinanceError
 from src.finance.fx import BASE_CURRENCY, normalize_currency, resolve_fx_rate_scaled
 from src.finance.money import convert_to_base_minor, to_minor_units
-from src.finance.service import UNSET, FinanceError, _Unset
+from src.finance.transactions import insert_transaction
+from src.finance.unset import UNSET, Unset
 
 logger = logging.getLogger(__name__)
 
@@ -215,7 +218,7 @@ def create_auto_debit(
     start_on: date | str | None = None,
     end_on: date | str | None = None,
     currency: str = BASE_CURRENCY,
-    account: str = service.DEFAULT_ACCOUNT,
+    account: str = DEFAULT_ACCOUNT,
     subcategory: str | None = None,
     db_path: str | Path | None = None,
 ) -> AutoDebit:
@@ -241,10 +244,10 @@ def create_auto_debit(
 
     with finance_db(db_path) as connection:
         connection.execute("BEGIN IMMEDIATE")
-        account_id = service._lookup_account_id(connection, account)
-        category_id = service._lookup_category_id(connection, category)
+        account_id = lookup_account_id(connection, account)
+        category_id = lookup_category_id(connection, category)
         subcategory_id = (
-            service._lookup_subcategory_id(connection, category_id, category, subcategory)
+            lookup_subcategory_id(connection, category_id, category, subcategory)
             if subcategory
             else None
         )
@@ -305,10 +308,10 @@ def update_auto_debit(
     category: str | None = None,
     frequency: str | None = None,
     start_on: date | str | None = None,
-    end_on: date | str | None | _Unset = UNSET,
+    end_on: date | str | None | Unset = UNSET,
     currency: str | None = None,
     account: str | None = None,
-    subcategory: str | None | _Unset = UNSET,
+    subcategory: str | None | Unset = UNSET,
     db_path: str | Path | None = None,
 ) -> AutoDebit:
     """
@@ -329,18 +332,18 @@ def update_auto_debit(
         category_id, subcategory_id = row["category_id"], row["subcategory_id"]
         category_name = row["category"]
         if category is not None and category.strip().casefold() != category_name.casefold():
-            category_id = service._lookup_category_id(connection, category)
+            category_id = lookup_category_id(connection, category)
             category_name, subcategory_id = category, None
-        if not isinstance(subcategory, _Unset):
+        if not isinstance(subcategory, Unset):
             subcategory_id = (
-                service._lookup_subcategory_id(connection, category_id, category_name, subcategory)
+                lookup_subcategory_id(connection, category_id, category_name, subcategory)
                 if subcategory
                 else None
             )
 
         new_frequency = _clean_frequency(frequency) if frequency is not None else row["frequency"]
         start = _parse_day(start_on if start_on is not None else row["start_on"], "First debit")
-        deadline = row["end_on"] if isinstance(end_on, _Unset) else end_on
+        deadline = row["end_on"] if isinstance(end_on, Unset) else end_on
         end = _parse_day(deadline, "Deadline") if deadline is not None else None
         _check_deadline(start, end)
 
@@ -367,7 +370,7 @@ def update_auto_debit(
                 _clean_name(name) if name is not None else row["name"],
                 _clean_amount(amount) if amount is not None else row["amount_minor"],
                 normalize_currency(currency) if currency is not None else row["currency"],
-                service._lookup_account_id(connection, account) if account is not None else row["account_id"],
+                lookup_account_id(connection, account) if account is not None else row["account_id"],
                 category_id,
                 subcategory_id,
                 new_frequency,
@@ -506,7 +509,7 @@ def _post_next(auto_debit_id: int, today: date, db_path: str | Path | None) -> i
         if current is None or tuple(current) != tuple(row):
             return 0
 
-        transaction_id = service.insert_transaction(
+        transaction_id = insert_transaction(
             connection,
             occurred_at=datetime.combine(due, time.min),
             account_id=row["account_id"],

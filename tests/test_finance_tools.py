@@ -19,16 +19,11 @@ from pathlib import Path
 
 import pytest
 
+from src.finance.accounts import add_account
+from src.finance.categories import add_category, add_subcategory
 from src.finance.database import use_finance_db
 from src.finance.fx import set_exchange_rate_setting
-from src.finance.service import (
-    add_account,
-    add_category,
-    add_subcategory,
-    get_transaction_by_code,
-    list_transactions,
-    record_transaction,
-)
+from src.finance.transactions import get_transaction_by_code, list_transactions, record_transaction
 from src.tools.finance import (
     FINANCE_TOOLS,
     add_finance_category,

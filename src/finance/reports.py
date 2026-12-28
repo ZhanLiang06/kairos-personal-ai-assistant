@@ -21,8 +21,9 @@ from typing import Literal
 
 from src.core.settings import DEFAULT_FRONTEND_URL, get_settings
 from src.finance import summary
+from src.finance.budgets import budget_progress, get_goal
 from src.finance.money import format_minor_units
-from src.finance.service import budget_progress, get_goal, list_transactions
+from src.finance.transactions import list_transactions
 
 ReportKind = Literal["weekly", "monthly"]
 KINDS: tuple[ReportKind, ...] = ("weekly", "monthly")

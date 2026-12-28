@@ -1,7 +1,7 @@
 """
 LangChain tools exposing the finance module to the agent.
 
-Every tool delegates to `src.finance.service` or `src.finance.summary`.
+Every tool delegates to `src.finance`.
 No SQL, no arithmetic, and no FX resolution happens here, so the agent
 path and the dashboard path cannot drift apart.
 
@@ -33,8 +33,9 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from src.core import clock
-from src.finance import auto_debit, service, summary
+from src.finance import accounts, auto_debit, budgets, categories, summary, transactions
 from src.finance.money import format_minor_units
+from src.finance.unset import UNSET
 
 MAX_LISTED_TRANSACTIONS = 40
 
@@ -272,7 +273,7 @@ def _clearable(value: str | None):
     distinction.
     """
     if value is None:
-        return service.UNSET
+        return UNSET
 
     return None if value.strip() == "-" else value
 
@@ -292,7 +293,7 @@ def _resolve_period(
         return first, last
 
     reference = (
-        date.fromisoformat(service.normalize_month(month))
+        date.fromisoformat(budgets.normalize_month(month))
         if month
         else clock.local_now().date()
     )
@@ -300,7 +301,7 @@ def _resolve_period(
     return summary.month_bounds(reference.year, reference.month)
 
 
-def _describe(transaction: service.Transaction) -> str:
+def _describe(transaction: transactions.Transaction) -> str:
     """One transaction as a single readable line."""
     sign = "+" if transaction.direction == "income" else "-"
     amount = format_minor_units(transaction.base_amount_minor)
@@ -367,7 +368,7 @@ def record_finance_transaction(
     how it should be referred to afterwards.
     """
     try:
-        stored = service.record_transaction(
+        stored = transactions.record_transaction(
             amount=amount,
             category=category,
             subcategory=subcategory,
@@ -376,7 +377,7 @@ def record_finance_transaction(
             account=(
                 account
                 if account and account.strip() not in ("", "-")
-                else service.DEFAULT_ACCOUNT
+                else accounts.DEFAULT_ACCOUNT
             ),
             occurred_at=_parse_moment(occurred_at),
             note=note,
@@ -413,7 +414,7 @@ def update_finance_transaction(
     amount keeps the rate the transaction was recorded at.
     """
     try:
-        updated = service.update_transaction(
+        updated = transactions.update_transaction(
             code,
             amount=amount,
             category=category,
@@ -441,7 +442,7 @@ def delete_finance_transaction(code: str) -> str:
     still recoverable from the database.
     """
     try:
-        removed = service.delete_transaction(code)
+        removed = transactions.delete_transaction(code)
     except Exception as error:
         return f"Could not delete {code}: {error}"
 
@@ -457,7 +458,7 @@ def list_deleted_finance_transactions(limit: int = 10) -> str:
     the user asks to undo a deletion without naming one.
     """
     try:
-        removed = service.list_deleted_transactions(limit)
+        removed = transactions.list_deleted_transactions(limit)
     except Exception as error:
         return f"Could not list deleted transactions: {error}"
 
@@ -478,7 +479,7 @@ def restore_finance_transaction(code: str) -> str:
     say which transaction is coming back.
     """
     try:
-        restored = service.restore_transaction(code)
+        restored = transactions.restore_transaction(code)
     except Exception as error:
         return f"Could not restore {code}: {error}"
 
@@ -505,7 +506,7 @@ def list_finance_transactions(
     try:
         auto_debit.post_due()
         first, last = _resolve_period(month, start, end)
-        page = service.list_transactions(
+        page = transactions.list_transactions(
             period_start=first,
             period_end=last,
             category=category,
@@ -598,20 +599,20 @@ def list_finance_categories(include_subcategories: bool = True) -> str:
     filed under a category that already exists.
     """
     try:
-        categories = service.list_categories()
-        subcategories = service.list_subcategories() if include_subcategories else []
+        available = categories.list_categories()
+        subcategories = categories.list_subcategories() if include_subcategories else []
     except Exception as error:
         return f"Could not list categories: {error}"
 
-    if not categories:
+    if not available:
         return "No categories exist yet."
 
     children: dict[str, list[str]] = {}
     for item in subcategories:
-        children.setdefault(item.category_name, []).append(item.name)
+        children.setdefault(item.category, []).append(item.name)
 
     lines = []
-    for category in categories:
+    for category in available:
         label = f"{category.emoji} {category.name}" if category.emoji else category.name
         listed = children.get(category.name)
         lines.append(
@@ -631,7 +632,7 @@ def add_finance_category(name: str, emoji: str | None = None) -> str:
     without editing every affected transaction.
     """
     try:
-        created = service.add_category(name, emoji=emoji)
+        created = categories.add_category(name, emoji=emoji)
     except Exception as error:
         return f"Could not create the category: {error}"
 
@@ -642,11 +643,11 @@ def add_finance_category(name: str, emoji: str | None = None) -> str:
 def add_finance_subcategory(category: str, name: str) -> str:
     """Create a new subcategory under an existing category."""
     try:
-        created = service.add_subcategory(category, name)
+        created = categories.add_subcategory(category, name)
     except Exception as error:
         return f"Could not create the subcategory: {error}"
 
-    return f"Created subcategory {created.code}: {created.category_name} / {created.name}"
+    return f"Created subcategory {created.code}: {created.category} / {created.name}"
 
 
 @tool("update_finance_category", args_schema=UpdateCategoryInput)
@@ -667,7 +668,7 @@ def update_finance_category(
     because merging two categories is not something this can decide.
     """
     try:
-        updated = service.update_category(
+        updated = categories.update_category(
             name,
             new_name=new_name,
             emoji=_clearable(emoji),
@@ -690,13 +691,13 @@ def update_finance_subcategory(category: str, name: str, new_name: str) -> str:
     and move the affected transactions across individually.
     """
     try:
-        updated = service.update_subcategory(category, name, new_name)
+        updated = categories.update_subcategory(category, name, new_name)
     except Exception as error:
         return f"Could not rename the subcategory: {error}"
 
     return (
         f"Renamed subcategory {updated.code}: "
-        f"{updated.category_name} / {updated.name}"
+        f"{updated.category} / {updated.name}"
     )
 
 
@@ -709,9 +710,9 @@ def set_finance_budget(month: str, category: str, limit: str) -> str:
     exists; check with get_finance_budgets first.
     """
     try:
-        stored = service.set_budget(month, category, limit)
+        stored = budgets.set_budget(month, category, limit)
         progress = {
-            item.budget.code: item for item in service.budget_progress(month)
+            item.budget.code: item for item in budgets.budget_progress(month)
         }.get(stored.code)
     except Exception as error:
         return f"Could not set the budget: {error}"
@@ -741,7 +742,7 @@ def get_finance_budgets(month: str) -> str:
     """
     try:
         auto_debit.post_due()
-        progress = service.budget_progress(month)
+        progress = budgets.budget_progress(month)
     except Exception as error:
         return f"Could not read budgets: {error}"
 
@@ -780,7 +781,7 @@ def set_finance_goal(
     targets are left unchanged.
     """
     try:
-        stored = service.set_goal(
+        stored = budgets.set_goal(
             month,
             target_income=target_income,
             target_savings=target_savings,
@@ -841,7 +842,7 @@ def add_finance_auto_debit(
             account=(
                 account
                 if account and account.strip() not in ("", "-")
-                else service.DEFAULT_ACCOUNT
+                else accounts.DEFAULT_ACCOUNT
             ),
         )
     except Exception as error:
