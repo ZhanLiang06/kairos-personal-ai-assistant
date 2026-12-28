@@ -264,7 +264,7 @@ does the same work.
 
 ```text
 src/
-  core/        settings, clock and file locations; everything else may use it, it uses nothing
+  core/        settings, clock, file locations and SQLite; everything else may use it, it uses nothing
   auth/        accounts, invites, terms, the Cloudflare Access login check, the request gate
   userspace.py each user's data folder, and the one place that knows its layout
   capabilities.py  which features each user gets (finance, notes, todos, calendar)
@@ -278,8 +278,7 @@ src/
   finance/     the ledger: transactions, categories, budgets, auto debits, summaries, exchange rates
   notify/      the emailed finance reports: rendering, sending, the daily run
   usage/       token tracking: the call recorder, the log, and model prices
-  retrieval/   vault search + folder manifest
-  db/          first-use database setup and the Chroma vault store
+  retrieval/   vault search, its Chroma store, and the folder manifest
 web/           React + Vite frontend (chat page, finance page, skins)
 scripts/       vault ingestion, the file watcher, Google OAuth, invites, and the data migration
 tests/         pytest suite over the finance module, tools, and API

@@ -44,8 +44,8 @@ from google_auth_oauthlib.flow import Flow
 from pydantic import BaseModel
 
 from src.auth.context import current_user
+from src.auth.database import app_db
 from src.auth.identity import is_local_host
-from src.auth.users import app_db
 from src.core.settings import DEFAULT_FRONTEND_URL, get_settings
 from src.google_calendar import SCOPES
 from src.userspace import current_scope

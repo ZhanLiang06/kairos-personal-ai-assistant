@@ -18,7 +18,7 @@ from src.finance.auto_debit import (
     restore_auto_debit,
     update_auto_debit,
 )
-from src.finance.database import SCHEMA_VERSION, finance_db, init_finance_db, migrate_finance_db, use_finance_db
+from src.finance.database import finance_db, init_finance_db, use_finance_db
 from src.finance.fx import FxRateUnavailableError, set_exchange_rate_setting
 
 API = "/api/finance/auto-debits"
@@ -274,7 +274,7 @@ def test_v3_ledger_gains_the_tables(tmp_path: Path):
         connection.execute("DROP TABLE auto_debit_postings")
         connection.execute("DROP TABLE auto_debits")
         connection.execute("PRAGMA user_version = 3")
-    assert migrate_finance_db(path) == SCHEMA_VERSION
+    init_finance_db(path)
     assert list_auto_debits(db_path=path) == []
 
 

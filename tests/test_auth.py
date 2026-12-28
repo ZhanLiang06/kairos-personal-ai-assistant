@@ -22,7 +22,7 @@ from src.auth.context import current_user
 from src.auth.identity import IdentityError
 from src.auth.middleware import AuthMiddleware
 from src.auth.terms import TERMS_VERSION
-from src.auth.users import init_app_db, invite, revoke
+from src.auth.users import invite, revoke
 
 TEAM = "kairos-test.cloudflareaccess.com"
 AUD = "test-audience-tag"
@@ -61,7 +61,6 @@ def app_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CF_ACCESS_TEAM_DOMAIN", TEAM)
     monkeypatch.setenv("CF_ACCESS_AUD", AUD)
     monkeypatch.delenv("KAIROS_DEV_USER_EMAIL", raising=False)
-    init_app_db()
     return tmp_path
 
 

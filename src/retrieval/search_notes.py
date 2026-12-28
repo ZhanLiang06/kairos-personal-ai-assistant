@@ -1,5 +1,5 @@
 
-from src.db.vault_db import get_collection, get_embedder
+from src.retrieval.vault_db import get_collection, get_embedder
 
 
 def search_notes(

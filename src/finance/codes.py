@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 
@@ -224,11 +225,14 @@ def next_code(connection: sqlite3.Connection, table: str) -> str:
     return spec.format(sequence)
 
 
-def backfill_missing_codes(connection: sqlite3.Connection) -> dict[str, int]:
+def backfill_missing_codes(
+    connection: sqlite3.Connection,
+    tables: Iterable[str] = CODE_SPECS,
+) -> dict[str, int]:
     """
     Assign a code to every row that lacks one, continuing each sequence.
 
-    Used by the v1 -> v2 migration and by the Money Manager import, which
+    Used by the migration that added codes, and by the Money Manager import, which
     writes rows in bulk without going through the service layer. Rows
     that already have a code are left untouched, so this is safe to run
     repeatedly and can never renumber history.
@@ -239,7 +243,8 @@ def backfill_missing_codes(connection: sqlite3.Connection) -> dict[str, int]:
     """
     assigned: dict[str, int] = {}
 
-    for spec in CODE_SPECS.values():
+    for table in tables:
+        spec = CODE_SPECS[table]
         # Chronological for transactions, because the Money Manager
         # import inserted newest-first and row id order is therefore the
         # exact reverse of the order a person would expect.

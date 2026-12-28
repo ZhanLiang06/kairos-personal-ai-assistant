@@ -14,7 +14,8 @@ import pytest
 
 from scripts.migrate_to_multiuser import MigrationError, migrate
 from src.auth.users import get_user_by_email
-from src.conversations.database import init_conversation_db
+from src.conversations.database import MIGRATIONS
+from src.core.database import migrate as migrate_database
 from src.finance.database import init_finance_db, ledger_for
 from src.userspace import UserScope
 
@@ -39,7 +40,7 @@ def old_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     init_finance_db(tmp_path / "finance.sqlite3")
     sql(tmp_path / "finance.sqlite3", "INSERT INTO accounts (code, name) VALUES ('ACC-001', 'Cash')")
 
-    init_conversation_db(tmp_path / "conversations.sqlite3")
+    migrate_database(tmp_path / "conversations.sqlite3", MIGRATIONS)
     sql(
         tmp_path / "conversations.sqlite3",
         "INSERT INTO conversations (id, title, created_at, updated_at) VALUES ('c1', 'Old', 'x', 'x')",

@@ -17,6 +17,7 @@ from langchain_core.messages import AIMessage
 
 from src import live
 from src.auth.context import acting_as
+from src.auth.database import app_db
 from src.auth.users import create_user
 from src.usage import recorder, store
 from src.usage.pricing import cost_nanos
@@ -122,7 +123,7 @@ def test_the_agents_calls_carry_the_thread_and_the_run(signed_in_user, announced
     )
     events = list(agent.stream_agent_events("hello", conversation_id="thread-9"))
 
-    with store._db() as connection:
+    with app_db() as connection:
         (row,) = connection.execute("SELECT * FROM model_calls").fetchall()
     assert row["conversation_id"] == "thread-9"
     assert row["run_id"] == events[0]["data"]["run_id"]

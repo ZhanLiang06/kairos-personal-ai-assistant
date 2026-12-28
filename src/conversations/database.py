@@ -3,18 +3,12 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
 from src.core.clock import utc_now
-from src.core.paths import PROJECT_ROOT
-from src.db.setup import set_up_once
+from src.core.database import has_column, migrate_once, transaction
 from src.userspace import current_scope
-
-# Where every thread lived before Kairos had accounts. Only the migration
-# script reads it now; each user's threads are in their own folder.
-LEGACY_DB_PATH = PROJECT_ROOT / "data" / "conversations.sqlite3"
 
 ConversationEventType = Literal[
     "user_message",
@@ -79,103 +73,80 @@ class Conversation:
     updated_at: str
 
 
+# --- The database ---------------------------------------------------
+
+_TABLES = """
+CREATE TABLE IF NOT EXISTS conversations (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    title_source TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS conversation_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    content TEXT,
+    runtime_context TEXT,
+    tool_name TEXT,
+    tool_call_id TEXT,
+    tool_call_batch_id TEXT,
+    tool_args_json TEXT,
+    tool_result TEXT,
+    tool_result_preview TEXT,
+    status TEXT,
+    run_id TEXT,
+    attachments_json TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_summaries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    covers_through_event_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_events_conversation_id_id
+ON conversation_events (conversation_id, id);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_summaries_conversation_id_id
+ON conversation_summaries (conversation_id, id);
+"""
+
+
+def _add_later_columns(connection: sqlite3.Connection) -> None:
+    """The oldest conversation databases were made without these columns."""
+    for table, column, definition in [
+        ("conversation_events", "tool_call_batch_id", "TEXT"),
+        ("conversations", "title_source", "TEXT NOT NULL DEFAULT 'pending'"),
+        ("conversation_events", "runtime_context", "TEXT"),
+        ("conversation_events", "attachments_json", "TEXT"),
+    ]:
+        if not has_column(connection, table, column):
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+MIGRATIONS = [_TABLES, _add_later_columns]
+
+
 @contextmanager
-def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
-    """
-    A transaction on a conversations database: the calling user's, unless
-    one is named. Committed on success, rolled back on error, always closed.
-
-    Closing matters on Windows: a file left open, even by a connection only
-    waiting for garbage collection, cannot be moved or deleted.
-    """
-    if db_path is None:
-        db_path = current_scope().conversations_db
-        set_up_once(db_path, init_conversation_db)
-
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    try:
-        with conn:
-            yield conn
-    finally:
-        conn.close()
+def connect() -> Iterator[sqlite3.Connection]:
+    """A transaction on the calling user's conversations, created on first use."""
+    path = current_scope().conversations_db
+    migrate_once(path, MIGRATIONS)
+    # No foreign keys: a thread can be deleted in one tab while a reply to it is
+    # still being saved from another, and that must not end the reply.
+    with transaction(path, foreign_keys=False) as connection:
+        yield connection
 
 
-def init_conversation_db(db_path: Path) -> None:
-    with connect(db_path) as connection:
-        connection.executescript(
-            """
-            -- One transaction: faster, and never left half done.
-            BEGIN IMMEDIATE;
-
-            CREATE TABLE IF NOT EXISTS conversations (
-                id TEXT PRIMARY KEY,
-                title TEXT NOT NULL,
-                title_source TEXT NOT NULL DEFAULT 'pending',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS conversation_events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                conversation_id TEXT NOT NULL,
-                event_type TEXT NOT NULL,
-                content TEXT,
-                runtime_context TEXT,
-                tool_name TEXT,
-                tool_call_id TEXT,
-                tool_call_batch_id TEXT,
-                tool_args_json TEXT,
-                tool_result TEXT,
-                tool_result_preview TEXT,
-                status TEXT,
-                run_id TEXT,
-                attachments_json TEXT,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (conversation_id) REFERENCES conversations(id)
-            );
-
-            CREATE TABLE IF NOT EXISTS conversation_summaries (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                conversation_id TEXT NOT NULL,
-                summary TEXT NOT NULL,
-                covers_through_event_id INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (conversation_id) REFERENCES conversations(id)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_conversation_events_conversation_id_id
-            ON conversation_events (conversation_id, id);
-
-            CREATE INDEX IF NOT EXISTS idx_conversation_summaries_conversation_id_id
-            ON conversation_summaries (conversation_id, id);
-            """
-        )
-        _ensure_column(
-            connection,
-            table_name="conversation_events",
-            column_name="tool_call_batch_id",
-            column_definition="TEXT",
-        )
-        _ensure_column(
-            connection,
-            table_name="conversations",
-            column_name="title_source",
-            column_definition="TEXT NOT NULL DEFAULT 'pending'",
-        )
-        _ensure_column(
-            connection,
-            table_name="conversation_events",
-            column_name="runtime_context",
-            column_definition="TEXT",
-        )
-        _ensure_column(
-            connection,
-            table_name="conversation_events",
-            column_name="attachments_json",
-            column_definition="TEXT",
-        )
+# --- Conversations and their events ---------------------------------
 
 
 def create_conversation(
@@ -496,19 +467,3 @@ def list_conversations() -> list[Conversation]:
         ).fetchall()
 
     return [Conversation(**dict(row)) for row in rows]
-
-
-def _ensure_column(
-    connection: sqlite3.Connection,
-    table_name: str,
-    column_name: str,
-    column_definition: str,
-) -> None:
-    columns = connection.execute(f"PRAGMA table_info({table_name})").fetchall()
-    existing_column_names = {column["name"] for column in columns}
-    if column_name in existing_column_names:
-        return
-
-    connection.execute(
-        f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}"
-    )

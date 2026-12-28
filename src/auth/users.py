@@ -1,10 +1,5 @@
 """
-Kairos accounts, in `data/app.sqlite3`.
-
-This is the one database every user shares. It holds who has an account,
-which logins point at it, who is invited, and the short-lived state of a
-Google Calendar connection in progress. Each user's own chats and finance
-live in their own folder instead (see `src/userspace.py`).
+Kairos accounts: who has one, which logins point at it, and who is invited.
 
 Accounts are keyed by a random id, never by email. Folders are named by
 that id, so a changed email or a new login provider never moves data:
@@ -12,16 +7,13 @@ a new login is just another row in `identities` pointing at the same id.
 """
 
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
+from src.auth.database import app_db
 from src.auth.identity import Identity
 from src.core.clock import utc_now
-from src.core.paths import data_root
 from src.core.settings import get_settings
 
 Role = Literal["owner", "member"]
@@ -43,101 +35,12 @@ class User:
         return self.role == "owner"
 
 
-def app_db_path() -> Path:
-    return data_root() / "app.sqlite3"
-
-
 def owner_email() -> str:
     return get_settings().kairos_owner_email.lower()
 
 
 def normalise_email(email: str) -> str:
     return email.strip().lower()
-
-
-# Accounts databases whose tables are known to exist, so the schema is
-# created on first use rather than at import time. Importing the app then
-# never creates a file, which keeps the tests away from the real data/.
-_initialised: set[Path] = set()
-
-
-def _open(path: Path) -> sqlite3.Connection:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path, timeout=5.0)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    connection.execute("PRAGMA busy_timeout = 5000")
-    return connection
-
-
-@contextmanager
-def app_db() -> Iterator[sqlite3.Connection]:
-    """A transaction on the accounts database: committed, or rolled back on error."""
-    path = app_db_path()
-    if path not in _initialised:
-        init_app_db()
-
-    connection = _open(path)
-    try:
-        with connection:
-            yield connection
-    finally:
-        connection.close()
-
-
-def init_app_db() -> None:
-    """Create the accounts tables. Safe to run any number of times."""
-    path = app_db_path()
-    connection = _open(path)
-    try:
-        with connection:
-            connection.executescript(
-                """
-                -- One transaction: faster, and never left half done.
-                BEGIN IMMEDIATE;
-
-                CREATE TABLE IF NOT EXISTS users (
-                    id TEXT PRIMARY KEY,
-                    email TEXT NOT NULL UNIQUE,
-                    display_name TEXT NOT NULL,
-                    role TEXT NOT NULL CHECK (role IN ('owner', 'member')),
-                    created_at TEXT NOT NULL,
-                    disabled_at TEXT,
-                    terms_version TEXT,
-                    terms_accepted_at TEXT
-                );
-
-                -- A login method that points at an account. Cloudflare Access
-                -- today; Kairos's own sign-in later, as another provider.
-                CREATE TABLE IF NOT EXISTS identities (
-                    provider TEXT NOT NULL,
-                    subject TEXT NOT NULL,
-                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    created_at TEXT NOT NULL,
-                    PRIMARY KEY (provider, subject)
-                );
-
-                CREATE TABLE IF NOT EXISTS invites (
-                    email TEXT PRIMARY KEY,
-                    invited_at TEXT NOT NULL,
-                    accepted_at TEXT
-                );
-
-                -- One row per Google Calendar connection in progress, deleted when
-                -- Google sends the user back.
-                CREATE TABLE IF NOT EXISTS oauth_states (
-                    state TEXT PRIMARY KEY,
-                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    provider TEXT NOT NULL,
-                    code_verifier TEXT NOT NULL,
-                    expires_at TEXT NOT NULL
-                );
-                """
-            )
-    finally:
-        connection.close()
-
-    _initialised.add(path)
 
 
 def get_owner() -> User:

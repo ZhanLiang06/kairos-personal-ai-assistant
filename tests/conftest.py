@@ -78,10 +78,9 @@ def signed_in_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     through the HTTP layer.
     """
     from src.auth.context import acting_as
-    from src.auth.users import create_user, init_app_db
+    from src.auth.users import create_user
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path))
-    init_app_db()
 
     with acting_as(create_user("tester@example.com", "member")) as user:
         yield user

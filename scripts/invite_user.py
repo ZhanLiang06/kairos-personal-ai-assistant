@@ -16,7 +16,7 @@ history stay on disk.
 
 import argparse
 
-from src.auth.users import init_app_db, invite, list_invites, list_users, revoke
+from src.auth.users import invite, list_invites, list_users, revoke
 
 
 def main() -> None:
@@ -25,8 +25,6 @@ def main() -> None:
     parser.add_argument("--revoke", action="store_true", help="Remove the invite and switch the account off.")
     parser.add_argument("--list", action="store_true", help="Show invites and accounts.")
     args = parser.parse_args()
-
-    init_app_db()
 
     if args.list:
         print("Invites:")

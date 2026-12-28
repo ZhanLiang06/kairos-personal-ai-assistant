@@ -47,7 +47,7 @@ import pytesseract
 from dotenv import load_dotenv
 from PIL import Image
 
-from src.db.vault_db import get_collection, get_embedder
+from src.retrieval.vault_db import get_collection, get_embedder
 
 load_dotenv()
 

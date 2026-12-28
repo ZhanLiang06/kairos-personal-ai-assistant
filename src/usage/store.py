@@ -8,15 +8,11 @@ times and ids, never any text from a chat, an image or a ledger.
 
 from __future__ import annotations
 
-import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from pathlib import Path
 from typing import Literal
 
-from src.auth.users import app_db, app_db_path
+from src.auth.database import app_db
 from src.core.clock import LOCAL_ZONE, local_now
 
 # LOCAL_ZONE, the way SQLite writes it.
@@ -25,29 +21,6 @@ SQL_OFFSET = "+8 hours"
 FEATURES = ("chat", "image", "title", "finance")
 Range = Literal["today", "7d", "30d", "90d"]
 RANGE_DAYS: dict[str, int] = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
-
-_ready: set[Path] = set()
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS model_calls (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at TEXT NOT NULL,
-    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-    feature TEXT NOT NULL,
-    model TEXT NOT NULL,
-    conversation_id TEXT,
-    run_id TEXT,
-    status TEXT NOT NULL CHECK (status IN ('ok', 'error')),
-    error TEXT,
-    duration_ms INTEGER NOT NULL,
-    input_tokens INTEGER NOT NULL,
-    cached_tokens INTEGER NOT NULL,
-    output_tokens INTEGER NOT NULL,
-    thinking_tokens INTEGER NOT NULL,
-    cost_nanos INTEGER
-);
-CREATE INDEX IF NOT EXISTS model_calls_created ON model_calls (created_at);
-"""
 
 
 @dataclass(frozen=True)
@@ -69,23 +42,13 @@ class ModelCall:
     error: str | None = None
 
 
-@contextmanager
-def _db() -> Iterator[sqlite3.Connection]:
-    path = app_db_path()
-    with app_db() as connection:
-        if path not in _ready:
-            connection.executescript(SCHEMA)
-            _ready.add(path)
-        yield connection
-
-
 def _stamp(moment: datetime) -> str:
     # One fixed-width UTC format, so comparing the text compares the times.
     return moment.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
 def record(call: ModelCall, at: datetime | None = None) -> None:
-    with _db() as connection:
+    with app_db() as connection:
         connection.execute(
             """
             INSERT INTO model_calls (
@@ -149,7 +112,7 @@ def summary(
     where, values = _where(range_, today, user_id, feature)
     bucket_format = "%Y-%m-%dT%H" if range_ == "today" else "%Y-%m-%d"
 
-    with _db() as connection:
+    with app_db() as connection:
         def rows(sql: str, *extra) -> list[dict]:
             return [dict(row) for row in connection.execute(sql, (*extra, *values))]
 
@@ -203,7 +166,7 @@ def recent_calls(
     """The latest calls, newest first. No conversation id: whose thread it was is theirs."""
     today = today or local_now().date()
     where, values = _where(range_, today, user_id, feature)
-    with _db() as connection:
+    with app_db() as connection:
         rows = connection.execute(
             f"""
             SELECT id, created_at, user_id, feature, model, run_id, status, error, duration_ms,

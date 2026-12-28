@@ -19,11 +19,8 @@ from src.finance import report_store, summary
 from src.finance.budgets import set_budget, set_goal
 from src.finance.categories import add_category
 from src.finance.database import (
-    SCHEMA_VERSION,
     finance_db,
-    get_schema_version,
     init_finance_db,
-    migrate_finance_db,
 )
 from src.finance.reports import (
     build_report,
@@ -201,8 +198,7 @@ def test_v2_ledger_migrates_with_reports_on_and_data_intact(tmp_path: Path):
         connection.execute("PRAGMA user_version = 2")
         before = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
 
-    assert migrate_finance_db(db) == SCHEMA_VERSION
-    assert get_schema_version(db) == SCHEMA_VERSION
+    init_finance_db(db)
     with finance_db(db) as connection:
         assert connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == before
     assert report_store.get_settings(db).email_enabled
@@ -497,11 +493,10 @@ def test_a_character_smtp_cannot_send_is_explained():
 @pytest.fixture
 def two_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
     from src.auth.terms import TERMS_VERSION
-    from src.auth.users import accept_terms, create_user, init_app_db
+    from src.auth.users import accept_terms, create_user
     from src.finance.database import ledger_for
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
-    init_app_db()
     alice = accept_terms(create_user("alice@example.test", "owner").id, TERMS_VERSION)
     bob = accept_terms(create_user("bob@example.test", "member").id, TERMS_VERSION)
     seed(ledger_for(alice))
@@ -578,7 +573,7 @@ def test_opted_out_and_disabled_users_are_skipped(two_users):
 @pytest.mark.parametrize("force", [False, True])
 @pytest.mark.parametrize("accepted", [None, "2000-01-01"])
 def test_nobody_is_emailed_before_accepting_the_current_terms(two_users, accepted, force):
-    from src.auth.users import app_db
+    from src.auth.database import app_db
     from src.notify.report_runner import run_due_reports
 
     alice, bob = two_users
@@ -596,11 +591,10 @@ def test_nobody_is_emailed_before_accepting_the_current_terms(two_users, accepte
 
 def test_users_with_no_spending_get_no_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
     from src.auth.terms import TERMS_VERSION
-    from src.auth.users import accept_terms, create_user, init_app_db
+    from src.auth.users import accept_terms, create_user
     from src.notify.report_runner import run_due_reports
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
-    init_app_db()
     accept_terms(create_user("quiet@example.test", "member").id, TERMS_VERSION)
     outbox = Outbox()
     outcomes = run_due_reports(today=MONDAY, send=outbox)

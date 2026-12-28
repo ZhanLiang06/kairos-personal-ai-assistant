@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from src.core.database import schema_version
 from src.finance.categories import add_category, add_subcategory, list_categories, list_subcategories
 from src.finance.codes import (
     CODE_SPECS,
@@ -27,12 +28,10 @@ from src.finance.codes import (
     spec_for,
 )
 from src.finance.database import (
-    SCHEMA_VERSION,
     finance_db,
-    get_schema_version,
     init_finance_db,
-    migrate_finance_db,
 )
+from src.finance.schema import MIGRATIONS
 from src.finance.transactions import get_transaction, get_transaction_by_code, record_transaction
 
 ACCOUNT = "Test Account"
@@ -313,6 +312,11 @@ def test_code_survives_the_sequence_after_a_soft_delete(coded_db: Path):
 # --- Migration ------------------------------------------------------
 
 
+def version_of(path: Path) -> int:
+    with finance_db(path) as connection:
+        return schema_version(connection)
+
+
 def _build_v1_database(path: Path) -> None:
     """
     Create a database shaped like schema v1: no code columns at all.
@@ -409,11 +413,11 @@ def v1_db(tmp_path: Path) -> Path:
 
 
 def test_migration_reports_v1_before_running(v1_db: Path):
-    assert get_schema_version(v1_db) == 1
+    assert version_of(v1_db) == 1
 
 
 def test_migration_adds_and_backfills_codes(v1_db: Path):
-    assert migrate_finance_db(v1_db) == SCHEMA_VERSION
+    init_finance_db(v1_db)
 
     with finance_db(v1_db) as connection:
         categories = connection.execute(
@@ -432,7 +436,7 @@ def test_migration_numbers_transactions_chronologically(v1_db: Path):
     The import inserted newest-first, so id 1 is the *newest* row. After
     migration the oldest transaction must hold TXN-000001.
     """
-    migrate_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     with finance_db(v1_db) as connection:
         rows = connection.execute(
@@ -451,15 +455,15 @@ def test_migration_numbers_transactions_chronologically(v1_db: Path):
 
 
 def test_migration_is_idempotent(v1_db: Path):
-    migrate_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     with finance_db(v1_db) as connection:
         before = connection.execute(
             "SELECT id, code FROM transactions ORDER BY id"
         ).fetchall()
 
-    assert migrate_finance_db(v1_db) == SCHEMA_VERSION
-    assert migrate_finance_db(v1_db) == SCHEMA_VERSION
+    init_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     with finance_db(v1_db) as connection:
         after = connection.execute(
@@ -476,7 +480,7 @@ def test_migration_leaves_money_untouched(v1_db: Path):
             "occurred_at FROM transactions ORDER BY id"
         ).fetchall()
 
-    migrate_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     with finance_db(v1_db) as connection:
         after = connection.execute(
@@ -488,7 +492,7 @@ def test_migration_leaves_money_untouched(v1_db: Path):
 
 
 def test_new_inserts_continue_the_migrated_sequence(v1_db: Path):
-    migrate_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     recorded = record_transaction(
         amount="9.99",
@@ -502,7 +506,7 @@ def test_new_inserts_continue_the_migrated_sequence(v1_db: Path):
 
 
 def test_unique_index_blocks_a_duplicate_code(v1_db: Path):
-    migrate_finance_db(v1_db)
+    init_finance_db(v1_db)
 
     with pytest.raises(sqlite3.IntegrityError):
         with finance_db(v1_db) as connection:
@@ -519,7 +523,7 @@ def test_init_on_a_v1_database_migrates_rather_than_mislabelling(v1_db: Path):
     """
     init_finance_db(v1_db)
 
-    assert get_schema_version(v1_db) == SCHEMA_VERSION
+    assert version_of(v1_db) == len(MIGRATIONS)
 
     with finance_db(v1_db) as connection:
         missing = connection.execute(
@@ -530,7 +534,7 @@ def test_init_on_a_v1_database_migrates_rather_than_mislabelling(v1_db: Path):
 
 
 def test_fresh_database_is_at_the_current_version(empty_db: Path):
-    assert get_schema_version(empty_db) == SCHEMA_VERSION
+    assert version_of(empty_db) == len(MIGRATIONS)
 
     with finance_db(empty_db) as connection:
         for spec in CODE_SPECS.values():
@@ -584,7 +588,7 @@ def test_real_database_migrates_cleanly(imported_db: Path, tmp_path: Path):
         ).fetchone()
         before_total, before_rows = before["total"], before["rows"]
 
-    migrate_finance_db(imported_db)
+    init_finance_db(imported_db)
 
     with finance_db(imported_db) as connection:
         after = connection.execute(
@@ -613,7 +617,7 @@ def test_real_database_summary_is_unchanged_by_migration(
     shutil.copyfile(imported_db, untouched)
 
     before = all_time_summary(untouched)
-    migrate_finance_db(imported_db)
+    init_finance_db(imported_db)
     after = all_time_summary(imported_db)
 
     assert before is not None and after is not None

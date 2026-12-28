@@ -18,8 +18,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.api import integrations
+from src.auth.database import app_db
 from src.auth.terms import TERMS_VERSION
-from src.auth.users import app_db, get_user_by_email, invite
+from src.auth.users import get_user_by_email, invite
 from src.userspace import UserScope
 
 OWNER = "owner@example.com"
