@@ -15,7 +15,7 @@ from pydantic import (
 )
 
 from src.capabilities import owner_only_refusal
-from src.paths import vault_path
+from src.core.paths import vault_path
 
 _CHECKBOX_LINE_RE = re.compile(
     r"^\s*-\s\[([ xX])\]\s(.+?)\s*$"

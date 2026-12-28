@@ -2,7 +2,7 @@
 The signed-in user's scheduled finance report settings, and a test send.
 
 Mounted under `/api/finance/reports`. Unlike other finance writes these do
-not announce the `finance` live-sync topic (see `src/api/live.py`): they are
+not announce the `finance` live-sync topic (see `src/live.py`): they are
 not ledger data, and the skin sync writes them on every theme switch.
 """
 
@@ -17,10 +17,10 @@ from pydantic import BaseModel
 
 from src.auth.context import current_user
 from src.finance import report_store
-from src.finance.report_runner import send_report
+from src.finance.database import ledger_for
 from src.finance.reports import latest_period
 from src.notify import mailer
-from src.userspace import current_scope
+from src.notify.report_runner import send_report
 
 router = APIRouter(prefix="/api/finance/reports", tags=["reports"])
 
@@ -120,7 +120,7 @@ def send_test_report() -> TestSendResponse:
 
     period = latest_period("weekly", date.today())
     try:
-        send_report(user, "weekly", period, db_path=current_scope().finance_db, test=True)
+        send_report(user, "weekly", period, db_path=ledger_for(user), test=True)
     except Exception as error:
         raise HTTPException(status_code=502, detail=mailer.describe_error(error)) from error
 

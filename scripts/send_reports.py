@@ -23,16 +23,12 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-from src.finance.report_runner import run_due_reports, stamp  # noqa: E402
-from src.finance.reports import KINDS, build_report, latest_period  # noqa: E402
-from src.notify.pdf import render_pdf  # noqa: E402
-from src.notify.render import render  # noqa: E402
-from src.notify.skins import MODES, SKINS, get_skin  # noqa: E402
-from src.paths import data_root  # noqa: E402
+from src.core.paths import data_root
+from src.finance.reports import KINDS, build_report, latest_period
+from src.notify.pdf import render_pdf
+from src.notify.render import render
+from src.notify.report_runner import run_due_reports, stamp
+from src.notify.skins import MODES, SKINS, get_skin
 
 
 def _owner_ledger() -> Path:
@@ -75,7 +71,7 @@ def preview(
     narrate: bool,
     demo_budgets: bool = False,
 ) -> None:
-    from src.db.finance_sqlite import init_finance_db
+    from src.finance.database import init_finance_db
 
     source = ledger or _owner_ledger()
     out_dir.mkdir(parents=True, exist_ok=True)

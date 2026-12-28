@@ -31,9 +31,11 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from src.db.finance_sqlite import finance_db, utc_now
+from src.core import clock
+from src.core.clock import utc_now
 from src.finance import service
 from src.finance.codes import code_for_table, next_code
+from src.finance.database import finance_db
 from src.finance.fx import BASE_CURRENCY, normalize_currency, resolve_fx_rate_scaled
 from src.finance.money import convert_to_base_minor, to_minor_units
 from src.finance.service import UNSET, FinanceError, _Unset
@@ -111,7 +113,7 @@ def _parse_day(value: date | str, label: str) -> date:
 
 
 def _today() -> date:
-    return service.local_now().date()
+    return clock.local_now().date()
 
 
 # --- Reading --------------------------------------------------------
@@ -398,7 +400,7 @@ def delete_auto_debit(code: str, db_path: str | Path | None = None) -> AutoDebit
         row = _fetch(connection, code)
         connection.execute(
             "UPDATE auto_debits SET deleted_at = ?, updated_at = ? WHERE id = ?",
-            (service.local_now().isoformat(), utc_now(), row["id"]),
+            (clock.local_now().isoformat(), utc_now(), row["id"]),
         )
         return _from_row(row)
 
@@ -444,7 +446,7 @@ def post_due(
     and is tried again.
     """
     today = today or _today()
-    retry_before = (service.local_now() - RETRY_AFTER).isoformat()
+    retry_before = (clock.local_now() - RETRY_AFTER).isoformat()
     recorded = 0
 
     try:
@@ -548,7 +550,7 @@ def _record_failure(auto_debit_id: int, reason: str, db_path: str | Path | None)
         with finance_db(db_path) as connection:
             connection.execute(
                 "UPDATE auto_debits SET last_error = ?, last_attempt_at = ? WHERE id = ?",
-                (reason, service.local_now().isoformat(), auto_debit_id),
+                (reason, clock.local_now().isoformat(), auto_debit_id),
             )
     except sqlite3.Error:
         logger.exception("Could not store why an auto debit failed")

@@ -1,21 +1,24 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+from src.auth.context import current_user
+from src.auth.users import User, get_owner
+from src.core.clock import utc_now
+from src.core.paths import PROJECT_ROOT
+from src.db.setup import set_up_once
+from src.userspace import scope_for
 
 # Where the single shared ledger lived before Kairos had accounts. Only the
 # migration script reads it now; every user's ledger is in their own folder.
-LEGACY_FINANCE_DB_PATH = BASE_DIR / "data" / "finance.sqlite3"
+LEGACY_FINANCE_DB_PATH = PROJECT_ROOT / "data" / "finance.sqlite3"
 
 # Points the whole service layer at one file, for tests and scripts, without
 # threading a path through every call. Only ever set via `use_finance_db`.
 #
 # It is a plain module variable, shared by every thread, so the server never
-# sets it. Requests reach their own ledger through `current_scope()`, which
-# reads the per-request user instead.
+# sets it. Requests reach their own ledger through `current_user()` instead.
 _ACTIVE_DB_PATH: Path | None = None
 
 
@@ -23,11 +26,14 @@ def active_db_path() -> Path:
     """The database used when a caller does not name one: the caller's own ledger."""
     if _ACTIVE_DB_PATH is not None:
         return _ACTIVE_DB_PATH
+    return ledger_for(current_user())
 
-    # Imported here because userspace sets up this module's databases.
-    from src.userspace import current_scope
 
-    return current_scope().finance_db
+def ledger_for(user: User) -> Path:
+    """`user`'s ledger, created or upgraded the first time this process needs it."""
+    path = scope_for(user).finance_db
+    set_up_once(path, init_finance_db)
+    return path
 
 
 @contextmanager
@@ -50,11 +56,6 @@ def use_finance_db(db_path: str | Path) -> Iterator[Path]:
 
 SCHEMA_VERSION = 4
 FX_RATE_SCALE = 100_000_000
-
-
-def utc_now() -> str:
-    """Return the current UTC time as an ISO 8601 string."""
-    return datetime.now(UTC).isoformat()
 
 
 def connect_finance_db(
@@ -614,12 +615,5 @@ def _create_auto_debit_tables(connection: sqlite3.Connection) -> None:
 
 
 if __name__ == "__main__":
-    from src.userspace import owner_scope
-
-    scope = owner_scope()
-    if scope is None:
-        raise SystemExit("The owner has no account yet. Run scripts/migrate_to_multiuser.py first.")
-
-    init_finance_db(scope.finance_db)
-    print(f"Finance database initialized at {scope.finance_db}")
+    print(f"Finance database initialized at {ledger_for(get_owner())}")
     print(f"Schema version: {get_schema_version()}")

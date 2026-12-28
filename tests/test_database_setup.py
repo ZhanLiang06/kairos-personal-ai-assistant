@@ -5,7 +5,7 @@ from pathlib import Path
 
 from src.auth.users import init_app_db
 from src.db.conver_sqlite import init_conversation_db
-from src.db.finance_sqlite import init_finance_db
+from src.finance.database import init_finance_db
 
 
 def test_simultaneous_setup_does_not_lock(tmp_path: Path, monkeypatch):

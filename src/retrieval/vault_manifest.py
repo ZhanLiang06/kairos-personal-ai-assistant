@@ -4,7 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+from src.core.paths import PROJECT_ROOT
+
 DEFAULT_MANIFEST_PATH = PROJECT_ROOT / "data" / "vault_folder_manifest.json"
 
 

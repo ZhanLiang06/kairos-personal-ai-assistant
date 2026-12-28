@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from src.api.live import notify
+from src.core import clock
 from src.finance import auto_debit, service, summary
 from src.finance.codes import InvalidCodeError
 from src.finance.fx import (
@@ -32,6 +32,7 @@ from src.finance.fx import (
     set_exchange_rate_setting,
 )
 from src.finance.money import format_minor_units, from_minor_units
+from src.live import notify
 
 
 # The dashboard *page* is served at /finance. Keeping the JSON under
@@ -472,7 +473,7 @@ def _fail(error: Exception) -> HTTPException:
 def _parse_month(month: str | None) -> date:
     """Resolve a `YYYY-MM` query parameter, defaulting to the current month."""
     if month is None:
-        today = service.local_now().date()
+        today = clock.local_now().date()
         return today.replace(day=1)
 
     try:
@@ -1044,7 +1045,7 @@ def explain_period(request: ExplainRequest) -> ExplainResponse:
 
     # Imported here so the finance API does not pull in the model stack
     # unless narration is actually requested.
-    from src.llm.finance_report import narrate_period_summary
+    from src.finance.commentary import narrate_period_summary
 
     commentary, narrated = narrate_period_summary(figures)
 

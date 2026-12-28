@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import LEGACY_FINANCE_DB_PATH, init_finance_db, use_finance_db
+from src.finance.database import LEGACY_FINANCE_DB_PATH, init_finance_db, use_finance_db
 
 
 def _real_owner_ledger() -> Path:

@@ -29,6 +29,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
 from src.auth.context import current_user_or_none
+from src.live import notify_owners
 from src.usage.pricing import cost_nanos
 from src.usage.store import ModelCall, record
 
@@ -69,13 +70,6 @@ def running_calls() -> list[dict[str, Any]]:
         ]
 
 
-def _announce() -> None:
-    """Tell the owner's open dashboards. Imported late: the API imports the models."""
-    from src.api.live import notify_owners
-
-    notify_owners("usage")
-
-
 class UsageRecorder(BaseCallbackHandler):
     def __init__(self, feature: str, model: str) -> None:
         self.feature = feature
@@ -94,7 +88,7 @@ class UsageRecorder(BaseCallbackHandler):
                 "conversation_id": metadata.get("kairos_conversation_id") or _conversation_id.get(),
                 "run_id": metadata.get("kairos_run_id"),
             }
-        _announce()
+        notify_owners("usage")
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs) -> None:
         generation = response.generations[0][0] if response.generations and response.generations[0] else None
@@ -138,4 +132,4 @@ class UsageRecorder(BaseCallbackHandler):
             )
         finally:
             # The call is over even if its row could not be written.
-            _announce()
+            notify_owners("usage")

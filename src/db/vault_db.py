@@ -7,7 +7,7 @@ and most requests, and every user but the owner, never search the notes.
 
 import threading
 
-from src.paths import PROJECT_ROOT
+from src.core.paths import PROJECT_ROOT
 
 CHROMA_DIR = PROJECT_ROOT / "data" / "chroma_db"
 COLLECTION_NAME = "obsidian_vault_atlas"

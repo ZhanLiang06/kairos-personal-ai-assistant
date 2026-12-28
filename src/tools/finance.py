@@ -32,6 +32,7 @@ from typing import Literal
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from src.core import clock
 from src.finance import auto_debit, service, summary
 from src.finance.money import format_minor_units
 
@@ -293,7 +294,7 @@ def _resolve_period(
     reference = (
         date.fromisoformat(service.normalize_month(month))
         if month
-        else service.local_now().date()
+        else clock.local_now().date()
     )
 
     return summary.month_bounds(reference.year, reference.month)

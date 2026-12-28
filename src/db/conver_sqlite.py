@@ -3,16 +3,18 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+from src.core.clock import utc_now
+from src.core.paths import PROJECT_ROOT
+from src.db.setup import set_up_once
+from src.userspace import current_scope
 
 # Where every thread lived before Kairos had accounts. Only the migration
 # script reads it now; each user's threads are in their own folder.
-LEGACY_DB_PATH = BASE_DIR / "data" / "conversations.sqlite3"
+LEGACY_DB_PATH = PROJECT_ROOT / "data" / "conversations.sqlite3"
 
 ConversationEventType = Literal[
     "user_message",
@@ -61,9 +63,6 @@ class Conversation:
     created_at: str
     updated_at: str
 
-def utc_now() -> str:
-    """Returns the current UTC time as an ISO 8601 string."""
-    return datetime.now(UTC).isoformat()
 
 @contextmanager
 def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
@@ -75,10 +74,8 @@ def connect(db_path: Path | None = None) -> Iterator[sqlite3.Connection]:
     waiting for garbage collection, cannot be moved or deleted.
     """
     if db_path is None:
-        # Imported here because userspace sets up this module's database.
-        from src.userspace import current_scope
-
         db_path = current_scope().conversations_db
+        set_up_once(db_path, init_conversation_db)
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)

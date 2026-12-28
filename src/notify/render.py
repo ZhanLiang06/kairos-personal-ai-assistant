@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid, parseaddr
+from email.utils import make_msgid, parseaddr
 from html import escape
 
 from src.finance.money import format_minor_units
@@ -507,9 +507,3 @@ def build_message(
         message.add_attachment(pdf, maintype="application", subtype="pdf", filename=pdf_name)
 
     return message
-
-
-def display_sender(address: str) -> str:
-    """`reports@x` -> `Kairos <reports@x>`, leaving a named address alone."""
-    name, email = parseaddr(address)
-    return formataddr((name or "Kairos", email))

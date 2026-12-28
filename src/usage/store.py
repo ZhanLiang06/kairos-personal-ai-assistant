@@ -12,15 +12,14 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Literal
 
 from src.auth.users import app_db, app_db_path
+from src.core.clock import LOCAL_ZONE, local_now
 
-# Malaysia, as in src/api/calendar.py: Windows ships no timezone database,
-# and Malaysia has no daylight saving.
-LOCAL = timezone(timedelta(hours=8))
+# LOCAL_ZONE, the way SQLite writes it.
 SQL_OFFSET = "+8 hours"
 
 FEATURES = ("chat", "image", "title", "finance")
@@ -121,7 +120,7 @@ def _first_day(range_: Range, today: date) -> date:
 
 
 def _where(range_: Range, today: date, user_id: str | None, feature: str | None) -> tuple[str, list]:
-    start = datetime.combine(_first_day(range_, today), time.min, LOCAL)
+    start = datetime.combine(_first_day(range_, today), time.min, LOCAL_ZONE)
     clauses, values = ["created_at >= ?"], [_stamp(start)]
     if user_id:
         clauses.append("user_id = ?")
@@ -146,7 +145,7 @@ def summary(
     feature: str | None = None,
     today: date | None = None,
 ) -> dict:
-    today = today or datetime.now(LOCAL).date()
+    today = today or local_now().date()
     where, values = _where(range_, today, user_id, feature)
     bucket_format = "%Y-%m-%dT%H" if range_ == "today" else "%Y-%m-%d"
 
@@ -202,7 +201,7 @@ def recent_calls(
     today: date | None = None,
 ) -> list[dict]:
     """The latest calls, newest first. No conversation id: whose thread it was is theirs."""
-    today = today or datetime.now(LOCAL).date()
+    today = today or local_now().date()
     where, values = _where(range_, today, user_id, feature)
     with _db() as connection:
         rows = connection.execute(

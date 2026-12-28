@@ -16,14 +16,10 @@ history stay on disk.
 
 import argparse
 
-from dotenv import load_dotenv
-
 from src.auth.users import init_app_db, invite, list_invites, list_users, revoke
 
 
 def main() -> None:
-    load_dotenv()
-
     parser = argparse.ArgumentParser(description="Invite or revoke a Kairos user.")
     parser.add_argument("email", nargs="?", help="Email address to invite or revoke.")
     parser.add_argument("--revoke", action="store_true", help="Remove the invite and switch the account off.")

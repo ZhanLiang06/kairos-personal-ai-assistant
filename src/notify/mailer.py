@@ -16,15 +16,17 @@ and a server that will not upgrade is an error rather than a plaintext send.
 
 from __future__ import annotations
 
-import os
 import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
+from email.utils import formataddr, parseaddr
+
+from src.core.settings import get_settings
 
 TIMEOUT_SECONDS = 30
 
-_KEYS = ("KAIROS_SMTP_HOST", "KAIROS_SMTP_PORT", "KAIROS_SMTP_USER", "KAIROS_SMTP_PASSWORD", "KAIROS_MAIL_FROM")
+_REQUIRED = ("kairos_smtp_host", "kairos_smtp_port", "kairos_smtp_user", "kairos_smtp_password", "kairos_mail_from")
 
 
 class MailNotConfigured(RuntimeError):
@@ -42,7 +44,8 @@ class SmtpSettings:
 
 def missing_settings() -> list[str]:
     """Which settings are absent. Names only: values are never read out."""
-    return [key for key in _KEYS if not os.environ.get(key, "").strip()]
+    settings = get_settings()
+    return [name.upper() for name in _REQUIRED if not getattr(settings, name)]
 
 
 def email_available() -> bool:
@@ -53,15 +56,14 @@ def load_settings() -> SmtpSettings:
     missing = missing_settings()
     if missing:
         raise MailNotConfigured(f"Email is not set up: {', '.join(missing)} missing from .env.")
+    settings = get_settings()
     try:
-        port = int(os.environ["KAIROS_SMTP_PORT"].strip())
+        port = int(settings.kairos_smtp_port)
     except ValueError as error:
         raise MailNotConfigured("KAIROS_SMTP_PORT must be a number.") from error
 
-    from src.notify.render import display_sender
-
-    host = os.environ["KAIROS_SMTP_HOST"].strip()
-    password = os.environ["KAIROS_SMTP_PASSWORD"].strip()
+    host = settings.kairos_smtp_host
+    password = settings.kairos_smtp_password
     if host.lower() == "smtp.gmail.com":
         # Google shows an app password in four groups, and copying it can bring
         # non-breaking spaces along, which smtplib cannot encode.
@@ -70,10 +72,16 @@ def load_settings() -> SmtpSettings:
     return SmtpSettings(
         host=host,
         port=port,
-        user=os.environ["KAIROS_SMTP_USER"].strip(),
+        user=settings.kairos_smtp_user,
         password=password,
-        sender=display_sender(os.environ["KAIROS_MAIL_FROM"].strip()),
+        sender=_display_sender(settings.kairos_mail_from),
     )
+
+
+def _display_sender(address: str) -> str:
+    """`reports@x` -> `Kairos <reports@x>`, leaving a named address alone."""
+    name, email = parseaddr(address)
+    return formataddr((name or "Kairos", email))
 
 
 def send(message: EmailMessage, settings: SmtpSettings | None = None) -> None:

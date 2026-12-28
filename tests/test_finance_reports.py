@@ -15,14 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import (
+from src.finance import report_store, summary
+from src.finance.database import (
     SCHEMA_VERSION,
     finance_db,
     get_schema_version,
     init_finance_db,
     migrate_finance_db,
 )
-from src.finance import report_store, summary
 from src.finance.reports import (
     build_report,
     is_due,
@@ -79,7 +79,7 @@ def ledger(empty_db: Path) -> Path:
 @pytest.fixture(autouse=True)
 def no_model(monkeypatch: pytest.MonkeyPatch):
     """The AI text never reaches the model: it returns fixed lines."""
-    import src.llm.finance_report as finance_report
+    import src.finance.commentary as finance_report
 
     monkeypatch.setattr(
         finance_report,
@@ -258,7 +258,7 @@ def test_monthly_report_has_budgets_and_goal(ledger: Path):
 
 
 def test_failed_ai_leaves_its_text_out(ledger: Path, monkeypatch: pytest.MonkeyPatch):
-    import src.llm.finance_report as finance_report
+    import src.finance.commentary as finance_report
 
     monkeypatch.setattr(finance_report, "analyze_period", lambda facts: ("", (), False))
     report = build_report("weekly", date(2026, 7, 20), date(2026, 7, 26), db_path=ledger)
@@ -283,7 +283,7 @@ def test_facts_carry_figures_comparisons_and_transactions(ledger: Path):
 
 
 def test_calculator_tools_are_exact():
-    from src.llm.finance_report import (
+    from src.finance.commentary import (
         calc_average,
         calc_difference,
         calc_percent_change,
@@ -303,7 +303,7 @@ def test_calculator_tools_are_exact():
 
 
 def test_number_check_rejects_numbers_it_was_not_given():
-    from src.llm.finance_report import _numbers_in, verify_numbers
+    from src.finance.commentary import _numbers_in, verify_numbers
 
     allowed = _numbers_in("Total expense: MYR 1,318.69 over 55 transactions")
     assert verify_numbers("You spent MYR 1,318.69 across 55 transactions.", allowed)
@@ -314,7 +314,7 @@ def test_number_check_rejects_numbers_it_was_not_given():
 
 class FakeAIMessage:
     def __init__(self, content="", tool_calls=None):
-        self.content = content
+        self.text = content
         self.tool_calls = tool_calls or []
 
 
@@ -350,12 +350,11 @@ class ScriptedModel:
 def test_analysis_keeps_tool_results_and_drops_its_own_arithmetic(monkeypatch: pytest.MonkeyPatch):
     import importlib
 
-    import src.llm.finance_report as finance_report
+    import src.finance.commentary as finance_report
 
     real = importlib.reload(finance_report)  # undo the autouse stub for this test
     model = ScriptedModel()
     monkeypatch.setattr(real, "build_report_model", lambda: model)
-    monkeypatch.setattr(real, "message_text", lambda message: message.content)
 
     summary, analysis, ok = real.analyze_period(
         "Total expense: MYR 50.00\nChange vs last week: +400.0%\nFood: MYR 45.50\nTransport: MYR 4.50"
@@ -497,14 +496,14 @@ def test_a_character_smtp_cannot_send_is_explained():
 def two_users(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
     from src.auth.terms import TERMS_VERSION
     from src.auth.users import accept_terms, create_user, init_app_db
-    from src.userspace import scope_for
+    from src.finance.database import ledger_for
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
     init_app_db()
     alice = accept_terms(create_user("alice@example.test", "owner").id, TERMS_VERSION)
     bob = accept_terms(create_user("bob@example.test", "member").id, TERMS_VERSION)
-    seed(scope_for(alice).finance_db)
-    seed(scope_for(bob).finance_db)
+    seed(ledger_for(alice))
+    seed(ledger_for(bob))
     return alice, bob
 
 
@@ -523,7 +522,7 @@ MONDAY = date(2026, 7, 27)
 
 
 def test_runner_sends_each_due_report_once(two_users):
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     outbox = Outbox()
     outcomes = run_due_reports(today=MONDAY, send=outbox)
@@ -537,7 +536,7 @@ def test_runner_sends_each_due_report_once(two_users):
 
 
 def test_runner_sends_nothing_outside_the_window(two_users):
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     outbox = Outbox()
     run_due_reports(today=date(2026, 7, 31), send=outbox)  # Friday: weekly window closed
@@ -545,15 +544,15 @@ def test_runner_sends_nothing_outside_the_window(two_users):
 
 
 def test_one_users_failure_does_not_stop_the_next_and_is_retried(two_users):
-    from src.finance.report_runner import run_due_reports
-    from src.userspace import scope_for
+    from src.finance.database import ledger_for
+    from src.notify.report_runner import run_due_reports
 
     alice, bob = two_users
     outbox = Outbox(fail_for={"alice@example.test"})
     outcomes = run_due_reports(today=MONDAY, send=outbox)
     assert [message["To"] for message in outbox.sent] == ["bob@example.test"]
     assert {(o.email, o.status) for o in outcomes} == {("alice@example.test", "failed"), ("bob@example.test", "sent")}
-    delivery = report_store.get_delivery("weekly", date(2026, 7, 20), "email", db_path=scope_for(alice).finance_db)
+    delivery = report_store.get_delivery("weekly", date(2026, 7, 20), "email", db_path=ledger_for(alice))
     assert delivery.status == "failed" and "refused" in delivery.error
 
     retry = Outbox()
@@ -563,11 +562,11 @@ def test_one_users_failure_does_not_stop_the_next_and_is_retried(two_users):
 
 def test_opted_out_and_disabled_users_are_skipped(two_users):
     from src.auth.users import revoke
-    from src.finance.report_runner import run_due_reports
-    from src.userspace import scope_for
+    from src.finance.database import ledger_for
+    from src.notify.report_runner import run_due_reports
 
     alice, bob = two_users
-    report_store.update_settings(scope_for(alice).finance_db, weekly_enabled=False)
+    report_store.update_settings(ledger_for(alice), weekly_enabled=False)
     revoke(bob.email)
     outbox = Outbox()
     run_due_reports(today=MONDAY, send=outbox)
@@ -578,7 +577,7 @@ def test_opted_out_and_disabled_users_are_skipped(two_users):
 @pytest.mark.parametrize("accepted", [None, "2000-01-01"])
 def test_nobody_is_emailed_before_accepting_the_current_terms(two_users, accepted, force):
     from src.auth.users import app_db
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     alice, bob = two_users
     with app_db() as connection:
@@ -596,7 +595,7 @@ def test_nobody_is_emailed_before_accepting_the_current_terms(two_users, accepte
 def test_users_with_no_spending_get_no_email(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, smtp_env):
     from src.auth.terms import TERMS_VERSION
     from src.auth.users import accept_terms, create_user, init_app_db
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     monkeypatch.setenv("KAIROS_DATA_DIR", str(tmp_path / "data"))
     init_app_db()
@@ -608,19 +607,19 @@ def test_users_with_no_spending_get_no_email(tmp_path: Path, monkeypatch: pytest
 
 
 def test_dry_run_sends_and_records_nothing(two_users):
-    from src.finance.report_runner import run_due_reports
-    from src.userspace import scope_for
+    from src.finance.database import ledger_for
+    from src.notify.report_runner import run_due_reports
 
     alice, _ = two_users
     outbox = Outbox()
     outcomes = run_due_reports(today=MONDAY, send=outbox, dry_run=True)
     assert outbox.sent == []
     assert {o.status for o in outcomes} == {"dry-run"}
-    assert report_store.latest_deliveries(scope_for(alice).finance_db) == {}
+    assert report_store.latest_deliveries(ledger_for(alice)) == {}
 
 
 def test_force_resends_a_sent_period(two_users):
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     run_due_reports(today=MONDAY, send=Outbox())
     outbox = Outbox()
@@ -629,7 +628,7 @@ def test_force_resends_a_sent_period(two_users):
 
 
 def test_runner_refuses_to_start_without_mail_settings(two_users, monkeypatch: pytest.MonkeyPatch):
-    from src.finance.report_runner import run_due_reports
+    from src.notify.report_runner import run_due_reports
 
     monkeypatch.delenv("KAIROS_SMTP_PASSWORD")
     outcomes = run_due_reports(today=MONDAY, send=Outbox())

@@ -15,7 +15,7 @@ import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
-from src.api import live
+from src import live
 from src.auth.context import acting_as
 from src.auth.users import create_user
 from src.usage import recorder, store
@@ -50,7 +50,7 @@ def fake_model(feature: str = "chat", messages=None) -> GenericFakeChatModel:
 @pytest.fixture
 def announced(monkeypatch):
     sent: list[tuple[str, ...]] = []
-    monkeypatch.setattr(live, "notify_owners", lambda *topics: sent.append(topics))
+    monkeypatch.setattr(recorder, "notify_owners", lambda *topics: sent.append(topics))
     return sent
 
 
@@ -117,8 +117,8 @@ def test_the_agents_calls_carry_the_thread_and_the_run(signed_in_user, announced
     monkeypatch.setattr(langchain_agent, "tools_for", lambda capabilities: [])
     monkeypatch.setattr(
         langchain_agent,
-        "ChatGoogleGenerativeAI",
-        lambda model, temperature, callbacks: GenericFakeChatModel(messages=iter([reply()]), callbacks=callbacks),
+        "build_model",
+        lambda feature, model_name, temperature: fake_model(feature),
     )
     events = list(langchain_agent.stream_agent_events("hello", conversation_id="thread-9"))
 
@@ -134,7 +134,7 @@ def test_the_agents_calls_carry_the_thread_and_the_run(signed_in_user, announced
     [
         ("src.llm.conversation_title", "build_title_model", "title"),
         ("src.llm.image_digest", "build_digest_model", "image"),
-        ("src.llm.finance_report", "build_report_model", "finance"),
+        ("src.finance.commentary", "build_report_model", "finance"),
     ],
 )
 def test_every_model_kairos_builds_has_a_recorder(monkeypatch, module, builder, feature):

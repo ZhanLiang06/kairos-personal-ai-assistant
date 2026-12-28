@@ -4,29 +4,28 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
 from src.api.account import router as account_router
-from src.api.attachments import (
+from src.api.attachments import router as attachment_router
+from src.api.calendar import router as calendar_router
+from src.api.finance import router as finance_router
+from src.api.integrations import router as integrations_router
+from src.api.live import ChangeNotifyMiddleware
+from src.api.live import router as live_router
+from src.api.reports import router as reports_router
+from src.api.usage import router as usage_router
+from src.auth.middleware import AuthMiddleware
+from src.conversations.attachments import (
     AttachmentError,
     ChatImage,
     delete_attachments,
     image_blocks,
     save_attachments,
 )
-from src.api.attachments import router as attachment_router
-from src.api.calendar import router as calendar_router
-from src.api.finance import router as finance_router
-from src.api.integrations import router as integrations_router
-from src.api.live import ChangeNotifyMiddleware, notify
-from src.api.live import router as live_router
-from src.api.reports import router as reports_router
-from src.api.usage import router as usage_router
-from src.auth.middleware import AuthMiddleware
 from src.db.conver_sqlite import (
     add_assistant_message,
     add_run_error,
@@ -42,14 +41,13 @@ from src.db.conver_sqlite import (
     set_user_conversation_title,
     update_generated_conversation_title,
 )
+from src.live import notify
 from src.llm.conversation_context import build_conversation_context
 from src.llm.conversation_title import generate_conversation_title
 from src.llm.image_digest import describe_attachments
-from src.llm.langchain_agent import build_runtime_context, message_text, run_agent, stream_agent_events
+from src.llm.langchain_agent import build_runtime_context, run_agent, stream_agent_events
 from src.logging.agent_event_log import append_agent_event
 from src.usage.recorder import usage_context
-
-load_dotenv()
 
 # Library loggers stay at WARNING. Kairos's own report progress, never what
 # people wrote: data/logs is shared, while each chat belongs to one user.
@@ -88,7 +86,7 @@ app.add_middleware(
     allow_credentials=True,
     # PUT and DELETE are needed by the finance dashboard's CRUD calls.
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    # X-Kairos-Client tags a write with the tab that made it (src/api/live.py).
+    # X-Kairos-Client tags a write with the tab that made it (src/live.py).
     allow_headers=["Content-Type", "X-Kairos-Client"],
 )
 
@@ -219,7 +217,7 @@ def health_check() -> dict[str, str]:
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     message = run_agent(request.message)
-    reply = message_text(message[-1])
+    reply = message[-1].text
     return ChatResponse(reply=reply)
 
 @app.post("/chat/stream")

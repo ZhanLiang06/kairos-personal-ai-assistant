@@ -264,16 +264,21 @@ does the same work.
 
 ```text
 src/
+  core/        settings, clock and file locations; everything else may use it, it uses nothing
   auth/        accounts, invites, terms, the Cloudflare Access login check, the request gate
   userspace.py each user's data folder, and the one place that knows its layout
   capabilities.py  which features each user gets (finance, notes, todos, calendar)
+  ai_model.py  sets up every model call, so its tokens are counted
+  live.py      tells a user's other open tabs that something changed
   api/         FastAPI app — chat SSE, conversations, finance, calendar, account, Google connect
-  llm/         agent construction, prompts, conversation context, report narration
+  conversations/  the images attached to chats
+  llm/         agent construction, prompts, conversation context
   tools/       LangChain tools: obsidian, todos, google_calendar, finance, general
-  finance/     service, summary, money, fx, codes, importer — the finance core
+  finance/     the ledger: service, summary, money, fx, codes, its database, AI commentary
+  notify/      the emailed finance reports: rendering, sending, the daily run
   usage/       token tracking: the call recorder, the log, and model prices
   retrieval/   vault search + folder manifest
-  db/          SQLite schemas (conversations, finance) and the Chroma vault store
+  db/          the conversations database and the Chroma vault store
   logging/     agent event log
 web/           React + Vite frontend (chat page, finance page, skins)
 scripts/       vault ingestion, the file watcher, Google OAuth, invites, and the data migration
@@ -356,11 +361,12 @@ npm install --prefix web && npm run dev --prefix web
 
 Vite proxies `/api`, `/chat`, `/conversations`, and `/health` to the API, so there is no CORS in development.
 
-Run the tests and the linter. GitHub Actions runs both, plus the frontend build, on every push:
+Run the tests and the two linters. GitHub Actions runs them all, plus the frontend build, on every push:
 
 ```bash
 uv run pytest
 uv run ruff check .
+uv run lint-imports      # which part of src may use which
 ```
 
 Deployment — Cloudflare Workers settings, the tunnel, Access, CORS, inviting users, and

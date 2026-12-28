@@ -1,5 +1,5 @@
 """
-Tests for the live-update change stream (src/api/live.py).
+Tests for the live-update change stream (src/live.py).
 
 The middleware is mounted on a tiny app with stub routes, so these tests
 check what gets announced without touching any real database.
@@ -13,7 +13,8 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from src.api import live
+from src import live
+from src.api.live import ChangeNotifyMiddleware
 from src.auth.context import acting_as
 from src.auth.users import User
 
@@ -69,7 +70,7 @@ def announced(monkeypatch):
     def missing(code: str):
         raise HTTPException(status_code=404, detail="nope")
 
-    app.add_middleware(live.ChangeNotifyMiddleware)
+    app.add_middleware(ChangeNotifyMiddleware)
     app.add_middleware(_ActAs)
 
     with TestClient(app) as client:

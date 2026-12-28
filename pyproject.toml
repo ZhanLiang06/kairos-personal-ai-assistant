@@ -18,6 +18,7 @@ dependencies = [
     "pillow>=12.3.0",
     "pillow-heif>=0.21.0",
     "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.2",
     "pyjwt[crypto]>=2.10",
     "pytesseract>=0.3.13",
     "python-dateutil>=2.9.0.post0",
@@ -30,6 +31,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.18",
     "pytest>=8.4.0",
     "ruff>=0.17.8",
 ]
@@ -39,6 +41,21 @@ dev = [
 # on the path. Without this, `from src.finance...` fails under pytest.
 pythonpath = ["."]
 testpaths = ["tests"]
+
+# `uv run lint-imports` checks which part of Kairos may use which.
+[tool.importlinter]
+root_package = "src"
+
+[[tool.importlinter.contracts]]
+name = "No two parts of src depend on each other"
+type = "acyclic_siblings"
+ancestors = ["src"]
+skip_descendants = ["src.*"]
+
+[[tool.importlinter.contracts]]
+name = "Only the API knows about the API, and core knows about nothing else"
+type = "layers"
+layers = ["src.api", "src.tools", "src.finance", "src.userspace", "src.auth", "src.core"]
 
 [tool.ruff]
 line-length = 120
@@ -61,7 +78,7 @@ extend-immutable-calls = ["fastapi.Query"]
 [tool.ruff.lint.per-file-ignores]
 # Command-line programs print their results.
 "scripts/*" = ["T20"]
-"src/db/finance_sqlite.py" = ["T20"]
+"src/finance/database.py" = ["T20"]
 "src/finance/money_manager_import.py" = ["T20"]
 # A fixture imported from another test file is also a parameter name.
 "tests/*" = ["F811"]

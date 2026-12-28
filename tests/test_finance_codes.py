@@ -15,13 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import (
-    SCHEMA_VERSION,
-    finance_db,
-    get_schema_version,
-    init_finance_db,
-    migrate_finance_db,
-)
 from src.finance.codes import (
     CODE_SPECS,
     InvalidCodeError,
@@ -31,6 +24,13 @@ from src.finance.codes import (
     normalize_code,
     parse_code,
     spec_for,
+)
+from src.finance.database import (
+    SCHEMA_VERSION,
+    finance_db,
+    get_schema_version,
+    init_finance_db,
+    migrate_finance_db,
 )
 from src.finance.service import (
     add_category,

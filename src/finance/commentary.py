@@ -23,19 +23,15 @@ keeps its job strictly editorial:
 from __future__ import annotations
 
 import json
-import os
 import re
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
-from langchain_google_genai import ChatGoogleGenerativeAI
 
-from src.llm.langchain_agent import MODEL_NAME, message_text
-from src.usage.recorder import UsageRecorder
-
-REPORT_MODEL_NAME = os.environ.get("FINANCE_REPORT_MODEL", MODEL_NAME)
+from src.ai_model import build_model
+from src.core.settings import get_settings
 
 MAX_REPORT_CHARACTERS = 1_400
 
@@ -61,11 +57,7 @@ Style:
 @lru_cache(maxsize=1)
 def build_report_model():
     """One reusable client, rather than a new one per request."""
-    return ChatGoogleGenerativeAI(
-        model=REPORT_MODEL_NAME,
-        temperature=0.2,
-        callbacks=[UsageRecorder("finance", REPORT_MODEL_NAME)],
-    )
+    return build_model("finance", get_settings().finance_report_model, temperature=0.2)
 
 
 def narrate_period_summary(summary_text: str) -> tuple[str, bool]:
@@ -88,7 +80,7 @@ def narrate_period_summary(summary_text: str) -> tuple[str, bool]:
                 HumanMessage(content=payload),
             ]
         )
-        narration = message_text(result).strip()
+        narration = result.text.strip()
     except Exception:
         return summary_text, False
 
@@ -249,7 +241,7 @@ def analyze_period(facts: str) -> tuple[str, tuple[str, ...], bool]:
         else:
             return "", (), False
 
-        text = message_text(messages[-1]).strip()
+        text = messages[-1].text.strip()
         if text.startswith("```"):
             text = text.strip("`").removeprefix("json").strip()
         parsed = json.loads(text)

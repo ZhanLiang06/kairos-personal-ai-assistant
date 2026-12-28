@@ -43,7 +43,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from src.auth.users import create_user, get_user_by_email, normalise_email
-from src.paths import PROJECT_ROOT, data_root
+from src.core.paths import PROJECT_ROOT, data_root
 from src.userspace import UserScope
 
 
@@ -211,8 +211,8 @@ def migrate(owner_email: str, display_name: str | None = None, dry_run: bool = F
         report.created_owner = True
     report.owner_id = owner.id
 
-    # Deliberately not ensure_user_space(): it would create empty databases
-    # where the real ones are about to go.
+    # Only the folder: opening a database would create an empty one where the
+    # real one is about to go.
     scope = UserScope(owner.id)
     scope.root.mkdir(parents=True, exist_ok=True)
     for step in plan_steps(scope):

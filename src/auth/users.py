@@ -11,18 +11,18 @@ that id, so a changed email or a new login provider never moves data:
 a new login is just another row in `identities` pointing at the same id.
 """
 
-import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
 from src.auth.identity import Identity
-from src.paths import data_root
+from src.core.clock import utc_now
+from src.core.paths import data_root
+from src.core.settings import get_settings
 
 Role = Literal["owner", "member"]
 
@@ -43,16 +43,12 @@ class User:
         return self.role == "owner"
 
 
-def utc_now() -> str:
-    return datetime.now(UTC).isoformat()
-
-
 def app_db_path() -> Path:
     return data_root() / "app.sqlite3"
 
 
 def owner_email() -> str:
-    return os.environ.get("KAIROS_OWNER_EMAIL", "").strip().lower()
+    return get_settings().kairos_owner_email.lower()
 
 
 def normalise_email(email: str) -> str:
@@ -142,6 +138,14 @@ def init_app_db() -> None:
         connection.close()
 
     _initialised.add(path)
+
+
+def get_owner() -> User:
+    """The owner's account, for scripts that run outside any request."""
+    owner = get_user_by_email(owner_email())
+    if owner is None:
+        raise SystemExit("The owner has no account yet. Run scripts/migrate_to_multiuser.py first.")
+    return owner
 
 
 def _user(row: sqlite3.Row | None) -> User | None:

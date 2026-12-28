@@ -15,21 +15,18 @@ and the image still reaches the model as an image on the turn it was sent.
 """
 
 import logging
-import os
 from functools import lru_cache
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 
-from src.api.attachments import Attachment, load_attachment_base64
-from src.llm.langchain_agent import MODEL_NAME
-from src.usage.recorder import UsageRecorder
+from src.ai_model import build_model
+from src.conversations.attachments import Attachment, load_attachment_base64
+from src.core.settings import get_settings
 
 logger = logging.getLogger(__name__)
 
-DIGEST_MODEL_NAME = os.environ.get("IMAGE_DIGEST_MODEL", MODEL_NAME)
 MAX_DIGEST_LENGTH = 4_000
 
 ImageKind = Literal["receipt", "screenshot", "document", "photo", "other"]
@@ -102,12 +99,8 @@ For any other image, leave the receipt fields empty.
 @lru_cache(maxsize=1)
 def build_digest_model():
     """Build one reusable vision client instead of recreating it per image."""
-    model = ChatGoogleGenerativeAI(
-        model=DIGEST_MODEL_NAME,
-        # Transcription is not a creative task; drift here is a misread total.
-        temperature=0.0,
-        callbacks=[UsageRecorder("image", DIGEST_MODEL_NAME)],
-    )
+    # Transcription is not a creative task; drift here is a misread total.
+    model = build_model("image", get_settings().image_digest_model, temperature=0.0)
     return model.with_structured_output(ImageDigest)
 
 

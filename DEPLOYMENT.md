@@ -192,7 +192,7 @@ every 20 seconds so Cloudflare does not close the idle stream. Tabs also
 refetch when they come back into view, which covers phones that drop the
 stream in the background.
 
-The change bus lives in the API process's memory (`src/api/live.py`), so run
+The change bus lives in the API process's memory (`src/live.py`), so run
 uvicorn as **one worker**. More than one worker would need a shared broker such
 as Redis pub/sub instead. The CORS config allows the `X-Kairos-Client` header,
 which marks the tab that made a write.

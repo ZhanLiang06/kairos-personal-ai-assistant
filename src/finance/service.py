@@ -23,8 +23,9 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from src.db.finance_sqlite import finance_db
+from src.core import clock
 from src.finance.codes import code_for_table, next_code
+from src.finance.database import finance_db
 from src.finance.fx import BASE_CURRENCY, normalize_currency, resolve_fx_rate_scaled
 from src.finance.money import convert_to_base_minor, to_minor_units
 from src.finance.summary import month_bounds, summarize
@@ -32,7 +33,6 @@ from src.finance.summary import month_bounds, summarize
 # Reuses the existing timezone resolution, which falls back to dateutil
 # when the IANA database is unavailable. Windows CPython builds do not
 # ship tzdata, so ZoneInfo alone would fail here.
-from src.tools.general import DEFAULT_TIMEZONE, _resolve_timezone
 
 VALID_DIRECTIONS = ("expense", "income")
 VALID_SOURCES = ("manual", "agent", "import")
@@ -174,18 +174,6 @@ class _Unset:
 
 
 UNSET = _Unset()
-
-
-def local_now() -> datetime:
-    """
-    Return the current Malaysia wall-clock time, without a timezone.
-
-    Naive on purpose: see the finance time-storage rule in `context.md`.
-    """
-    return datetime.now(_resolve_timezone(DEFAULT_TIMEZONE)).replace(
-        tzinfo=None,
-        microsecond=0,
-    )
 
 
 # --- Reference data -------------------------------------------------
@@ -611,14 +599,7 @@ def record_transaction(
             "Use direction='expense' or 'income' to indicate the sign."
         )
 
-    moment = occurred_at or local_now()
-    if moment.tzinfo is not None:
-        # Callers may pass an aware datetime; store the local wall clock.
-        moment = moment.astimezone(
-            _resolve_timezone(DEFAULT_TIMEZONE)
-        ).replace(tzinfo=None)
-
-    moment = moment.replace(microsecond=0)
+    moment = clock.to_local(occurred_at or clock.local_now())
 
     # Resolved before opening the write transaction, because auto mode
     # makes a network call and should not hold a database lock.
@@ -1202,12 +1183,7 @@ def update_transaction(
     )
 
     if occurred_at is not None:
-        moment = occurred_at
-        if moment.tzinfo is not None:
-            moment = moment.astimezone(
-                _resolve_timezone(DEFAULT_TIMEZONE)
-            ).replace(tzinfo=None)
-        moment = moment.replace(microsecond=0)
+        moment = clock.to_local(occurred_at)
     else:
         moment = datetime.fromisoformat(existing.occurred_at)
 

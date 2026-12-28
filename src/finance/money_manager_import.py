@@ -39,12 +39,14 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from src.db.finance_sqlite import (
+from src.auth.users import get_owner
+from src.finance.codes import backfill_missing_codes
+from src.finance.database import (
     FX_RATE_SCALE,
     finance_db,
     init_finance_db,
+    ledger_for,
 )
-from src.finance.codes import backfill_missing_codes
 from src.finance.money import (
     derive_rate_scaled,
     format_minor_units,
@@ -647,15 +649,7 @@ def main() -> None:
     arguments = parser.parse_args()
 
     if arguments.db_path is None:
-        from dotenv import load_dotenv
-
-        from src.userspace import owner_scope
-
-        load_dotenv()
-        scope = owner_scope()
-        if scope is None:
-            parser.error("the owner has no account yet; pass --db-path or run the migration first")
-        arguments.db_path = str(scope.finance_db)
+        arguments.db_path = ledger_for(get_owner())
 
     plan = build_import_plan(parse_source_rows(arguments.xlsx_path))
     print(render_plan_report(plan))

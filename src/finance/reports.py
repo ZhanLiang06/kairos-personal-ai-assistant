@@ -13,13 +13,13 @@ The report holds money as integer minor units; renderers format them with
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Literal
 
+from src.core.settings import DEFAULT_FRONTEND_URL, get_settings
 from src.finance import summary
 from src.finance.money import format_minor_units
 from src.finance.service import budget_progress, get_goal, list_transactions
@@ -28,8 +28,6 @@ ReportKind = Literal["weekly", "monthly"]
 KINDS: tuple[ReportKind, ...] = ("weekly", "monthly")
 
 TOP_CATEGORIES = 5
-
-DEFAULT_FRONTEND_URL = "https://kairos.zhanliang.dev"
 
 # Transactions handed to the model with the figures. A month rarely has more;
 # past this the figures alone carry the analysis.
@@ -170,7 +168,7 @@ def _percent(part: int, whole: int) -> Decimal:
 
 def frontend_link(path: str = "/finance") -> str | None:
     # The same default the Google Calendar redirect uses (src/api/integrations.py).
-    base = os.environ.get("KAIROS_FRONTEND_URL", "").strip().rstrip("/") or DEFAULT_FRONTEND_URL
+    base = get_settings().kairos_frontend_url.rstrip("/") or DEFAULT_FRONTEND_URL
     return f"{base}{path}"
 
 
@@ -269,7 +267,7 @@ def build_report(
     # previews) never loads the model stack.
     from dataclasses import replace
 
-    from src.llm.finance_report import analyze_period
+    from src.finance.commentary import analyze_period
 
     ai_summary, analysis, narrated = analyze_period(report_facts(report, db_path))
     return replace(report, summary=ai_summary, analysis=analysis, narrated=narrated)

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import FX_RATE_SCALE, finance_db
+from src.finance.database import FX_RATE_SCALE, finance_db
 from src.finance.fx import set_exchange_rate_setting
 from src.finance.money import format_minor_units
 from src.finance.service import add_category, add_subcategory, record_transaction

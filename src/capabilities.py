@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 
 from src.auth.context import current_user
 from src.auth.users import User
-from src.paths import vault_path
+from src.core.paths import vault_path
 from src.userspace import scope_for
 
 

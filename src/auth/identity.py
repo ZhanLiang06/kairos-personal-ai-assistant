@@ -18,7 +18,6 @@ traffic also arrives from 127.0.0.1. Its `Host` is still the public API
 name, which is what keeps it away from the stand-in.
 """
 
-import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -27,6 +26,7 @@ from src.auth.cloudflare_access import (
     CloudflareAccessError,
     verify_cloudflare_token,
 )
+from src.core.settings import get_settings
 
 LOCAL_HOSTNAMES = {"localhost", "127.0.0.1", "[::1]", "::1"}
 
@@ -75,7 +75,7 @@ def resolve_identity(headers: Mapping[str, str]) -> Identity | None:
             email=claims["email"].strip().lower(),
         )
 
-    dev_email = os.environ.get("KAIROS_DEV_USER_EMAIL", "").strip().lower()
+    dev_email = get_settings().kairos_dev_user_email.lower()
     if dev_email and is_local_host(headers.get("host")):
         return Identity(provider="dev", subject=dev_email, email=dev_email)
 

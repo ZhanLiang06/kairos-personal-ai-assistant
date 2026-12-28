@@ -23,13 +23,13 @@ from src.auth.context import acting_as
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import User, list_users
 from src.finance.auto_debit import post_due
+from src.finance.database import ledger_for
 from src.finance.report_store import get_delivery, get_settings, record_delivery
 from src.finance.reports import KINDS, FinanceReport, ReportKind, build_report, is_due, latest_period
 from src.notify import mailer
 from src.notify.pdf import pdf_filename, render_pdf
 from src.notify.render import build_message, render
 from src.notify.skins import get_skin
-from src.userspace import scope_for
 
 Sender = Callable[..., None]
 
@@ -119,7 +119,7 @@ def _run_for_user(
     force: bool,
     send: Sender,
 ) -> list[Outcome]:
-    db_path = scope_for(user).finance_db
+    db_path = ledger_for(user)
     settings = get_settings(db_path)
     outcomes: list[Outcome] = []
 

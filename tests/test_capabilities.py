@@ -14,9 +14,9 @@ import pytest
 from src.auth.context import acting_as
 from src.auth.users import create_user
 from src.capabilities import Capabilities, capabilities_for
+from src.core.paths import PROJECT_ROOT
 from src.llm.langchain_agent import tools_for
 from src.llm.prompts import build_system_prompt
-from src.paths import PROJECT_ROOT
 from src.tools.obsidian import list_vault_structure
 from src.userspace import scope_for
 

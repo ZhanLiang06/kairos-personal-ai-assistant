@@ -3,12 +3,12 @@ from time import perf_counter
 from typing import Any
 from uuid import uuid4
 
-from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_core.messages import BaseMessage, HumanMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 
+from src.ai_model import build_model
 from src.capabilities import Capabilities, current_capabilities
+from src.core.settings import DEFAULT_MODEL
 from src.llm.prompts import build_system_prompt
 from src.tools.finance import FINANCE_TOOLS
 from src.tools.general import format_current_time, get_current_time
@@ -28,12 +28,7 @@ from src.tools.todos import (
     list_daily_todos,
     update_daily_todos,
 )
-from src.usage.recorder import UsageRecorder
 
-load_dotenv()
-
-
-MODEL_NAME = "gemini-3.5-flash-lite"
 MAX_AGENT_STEPS = 20
 
 NOTES_TOOLS = [list_vault_structure, search_notes]
@@ -61,7 +56,7 @@ def tools_for(capabilities: Capabilities) -> list:
 
 
 def build_runtime_context() -> str:
-    current_time = format_current_time("Asia/Kuala_Lumpur")
+    current_time = format_current_time()
     return f"Runtime context: current Malaysia date/time is {current_time}."
 
 
@@ -88,13 +83,8 @@ def build_user_content(
 def build_agent(capabilities: Capabilities | None = None):
     """An agent for the calling user: only their tools, and a prompt about only those."""
     capabilities = capabilities or current_capabilities()
-    llm = ChatGoogleGenerativeAI(
-        model=MODEL_NAME,
-        temperature=1.0,
-        callbacks=[UsageRecorder("chat", MODEL_NAME)],
-    )
     return create_agent(
-        model=llm,
+        model=build_model("chat", DEFAULT_MODEL, temperature=1.0),
         tools=tools_for(capabilities),
         system_prompt=build_system_prompt(capabilities),
     )
@@ -141,9 +131,6 @@ def final_event(reply: str, **extra: Any) -> dict[str, Any]:
             **extra,
         },
     }
-
-def message_text(message: BaseMessage) -> str:
-    return message.text
 
 def node_messages(node_update: Any) -> list[BaseMessage]:
     if isinstance(node_update, dict) and isinstance(node_update.get("messages"), list):
@@ -244,7 +231,7 @@ def stream_agent_events(
             for tool_message in messages:
                 tool_name = getattr(tool_message, "name", "tool")
                 tool_call_id = getattr(tool_message, "tool_call_id", None)
-                tool_result = message_text(tool_message)
+                tool_result = tool_message.text
                 tool_result_preview = tool_result[:500]
 
                 yield status_event(
@@ -261,6 +248,6 @@ def stream_agent_events(
     yield status_event("agent_finished", "Assistant finished", run_id=run_id,**timing())
 
     if latest_messages:
-        yield final_event(message_text(latest_messages[-1]), run_id=run_id,**timing())
+        yield final_event(latest_messages[-1].text, run_id=run_id,**timing())
     else:
         yield final_event("", run_id=run_id,**timing())

@@ -3,7 +3,7 @@ Token usage across every user, for the owner's dashboard.
 
 Owner only, and counts only: no chat text, thread titles or thread ids.
 The page stays live by refetching whenever the `usage` topic is announced
-(src/api/live.py).
+(src/live.py).
 """
 
 from __future__ import annotations

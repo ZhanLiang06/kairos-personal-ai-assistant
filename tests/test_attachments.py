@@ -16,8 +16,8 @@ import io
 import pytest
 from PIL import Image
 
-from src.api import attachments as attachment_module
-from src.api.attachments import (
+from src.conversations import attachments as attachment_module
+from src.conversations.attachments import (
     AttachmentError,
     ChatImage,
     attachment_path,

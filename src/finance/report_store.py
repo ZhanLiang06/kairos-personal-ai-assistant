@@ -14,7 +14,8 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from src.db.finance_sqlite import finance_db, utc_now
+from src.core.clock import utc_now
+from src.finance.database import finance_db
 
 SKINS = ("telemetry", "edgerunner", "pink")
 MODES = ("dark", "light")

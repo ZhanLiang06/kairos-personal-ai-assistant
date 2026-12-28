@@ -21,11 +21,12 @@ Settings, from the Access application in the Cloudflare dashboard:
 - `CF_ACCESS_AUD`, the application's "Application Audience (AUD) Tag"
 """
 
-import os
 from functools import lru_cache
 from typing import Any
 
 import jwt
+
+from src.core.settings import get_settings
 
 CLOUDFLARE_TOKEN_HEADER = "cf-access-jwt-assertion"
 
@@ -35,8 +36,8 @@ class CloudflareAccessError(Exception):
 
 
 def _settings() -> tuple[str, str]:
-    team_domain = os.environ.get("CF_ACCESS_TEAM_DOMAIN", "").strip()
-    audience = os.environ.get("CF_ACCESS_AUD", "").strip()
+    settings = get_settings()
+    team_domain, audience = settings.cf_access_team_domain, settings.cf_access_aud
     if not team_domain or not audience:
         raise CloudflareAccessError(
             "CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD must be set to accept Cloudflare logins."

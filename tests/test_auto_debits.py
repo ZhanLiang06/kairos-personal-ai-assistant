@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from src.db.finance_sqlite import SCHEMA_VERSION, finance_db, init_finance_db, migrate_finance_db, use_finance_db
 from src.finance import auto_debit, service
 from src.finance.auto_debit import (
     create_auto_debit,
@@ -19,6 +18,7 @@ from src.finance.auto_debit import (
     restore_auto_debit,
     update_auto_debit,
 )
+from src.finance.database import SCHEMA_VERSION, finance_db, init_finance_db, migrate_finance_db, use_finance_db
 from src.finance.fx import FxRateUnavailableError, set_exchange_rate_setting
 
 API = "/api/finance/auto-debits"
@@ -30,7 +30,7 @@ def clock(monkeypatch: pytest.MonkeyPatch):
 
     def at(day: str, hour: int = 9) -> None:
         moment = datetime.fromisoformat(f"{day}T{hour:02d}:00:00")
-        monkeypatch.setattr(service, "local_now", lambda: moment)
+        monkeypatch.setattr("src.core.clock.local_now", lambda: moment)
 
     at("2026-01-10")
     return at

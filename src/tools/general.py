@@ -5,7 +5,7 @@ from dateutil import tz
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-DEFAULT_TIMEZONE = "Asia/Kuala_Lumpur"
+from src.core.clock import DEFAULT_TIMEZONE
 
 
 class GetCurrentTimeInput(BaseModel):

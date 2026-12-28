@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from src.paths import PROJECT_ROOT
+from src.core.paths import PROJECT_ROOT
 
 BASE_CSS = PROJECT_ROOT / "web" / "src" / "styles" / "base.css"
 FONT_DIR = Path(__file__).resolve().parent / "fonts"

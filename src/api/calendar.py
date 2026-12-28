@@ -10,19 +10,15 @@ carries the confirmation rules described in the README.
 
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from src.tools.google_calendar import DEFAULT_TIMEZONE, CalendarNotConnected, fetch_raw_events
+from src.core.clock import DEFAULT_TIMEZONE, LOCAL_ZONE
+from src.tools.google_calendar import CalendarNotConnected, fetch_raw_events
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
-
-# A fixed offset rather than ZoneInfo: Malaysia has never observed DST, the
-# create/list tools already hardcode +08:00, and this avoids depending on a
-# system tz database that Windows does not ship.
-LOCAL_ZONE = timezone(timedelta(hours=8))
 
 # Google's colorId, inverted from the mapping the create tool writes, so a
 # category set by the agent survives the round trip back to the UI.

@@ -1,16 +1,13 @@
 import json
-import os
 import re
 from functools import lru_cache
 
 from langchain_core.messages import HumanMessage, SystemMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from pydantic import BaseModel, Field
 
-from src.llm.langchain_agent import MODEL_NAME
-from src.usage.recorder import UsageRecorder
+from src.ai_model import build_model
+from src.core.settings import get_settings
 
-TITLE_MODEL_NAME = os.environ.get("CONVERSATION_TITLE_MODEL", MODEL_NAME)
 MAX_TITLE_LENGTH = 60
 MAX_CONTEXT_LENGTH = 1_200
 
@@ -63,11 +60,7 @@ def generate_conversation_title(first_user_message: str) -> str:
 @lru_cache(maxsize=1)
 def build_title_model():
     """Build one reusable title client instead of recreating it per conversation."""
-    model = ChatGoogleGenerativeAI(
-        model=TITLE_MODEL_NAME,
-        temperature=0.1,
-        callbacks=[UsageRecorder("title", TITLE_MODEL_NAME)],
-    )
+    model = build_model("title", get_settings().conversation_title_model, temperature=0.1)
     return model.with_structured_output(GeneratedConversationTitle)
 
 

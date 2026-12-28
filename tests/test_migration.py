@@ -15,8 +15,8 @@ import pytest
 from scripts.migrate_to_multiuser import MigrationError, migrate
 from src.auth.users import get_user_by_email
 from src.db.conver_sqlite import init_conversation_db
-from src.db.finance_sqlite import init_finance_db
-from src.userspace import UserScope, ensure_user_space
+from src.finance.database import init_finance_db, ledger_for
+from src.userspace import UserScope
 
 OWNER = "owner@example.com"
 
@@ -104,7 +104,7 @@ def test_empty_databases_from_an_early_sign_in_are_replaced(old_data):
     from src.auth.users import create_user
 
     owner = create_user(OWNER, "owner")
-    ensure_user_space(UserScope(owner.id))
+    ledger_for(owner)
 
     migrate(OWNER)
 
@@ -115,11 +115,11 @@ def test_two_real_ledgers_are_never_overwritten(old_data):
     from src.auth.users import create_user
 
     owner = create_user(OWNER, "owner")
-    scope = ensure_user_space(UserScope(owner.id))
-    sql(scope.finance_db, "INSERT INTO accounts (code, name) VALUES ('ACC-001', 'New bank')")
+    ledger = ledger_for(owner)
+    sql(ledger, "INSERT INTO accounts (code, name) VALUES ('ACC-001', 'New bank')")
 
     with pytest.raises(MigrationError):
         migrate(OWNER)
 
-    assert sql(scope.finance_db, "SELECT name FROM accounts") == [("New bank",)]
+    assert sql(ledger, "SELECT name FROM accounts") == [("New bank",)]
     assert (old_data / "finance.sqlite3").exists()

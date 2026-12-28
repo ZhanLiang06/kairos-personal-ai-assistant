@@ -1,8 +1,6 @@
-import os
 from datetime import date, datetime, time, timedelta
 from typing import Literal
 
-from dotenv import load_dotenv
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -10,13 +8,12 @@ from googleapiclient.discovery import build
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from src.core.clock import DEFAULT_TIMEZONE
+from src.core.settings import get_settings
 from src.userspace import current_scope
 
-load_dotenv()
-
-DEFAULT_TIMEZONE = "Asia/Kuala_Lumpur"
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
-CALENDAR_ID = os.environ.get("GOOGLE_CALENDAR_ID", "primary")
+CALENDAR_ID = get_settings().google_calendar_id
 
 CalendarCategory = Literal[
     "career",

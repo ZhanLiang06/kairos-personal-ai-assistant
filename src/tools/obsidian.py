@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from src.capabilities import owner_only_refusal
-from src.paths import vault_path
+from src.core.paths import vault_path
 from src.retrieval.search_notes import search_notes as _search_notes_impl
 from src.retrieval.vault_manifest import (
     VaultManifest,

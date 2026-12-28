@@ -33,9 +33,9 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import secrets
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import requests
 from fastapi import APIRouter, HTTPException, Request
@@ -46,6 +46,7 @@ from pydantic import BaseModel
 from src.auth.context import current_user
 from src.auth.identity import is_local_host
 from src.auth.users import app_db
+from src.core.settings import DEFAULT_FRONTEND_URL, get_settings
 from src.tools.google_calendar import SCOPES
 from src.userspace import current_scope
 
@@ -64,10 +65,10 @@ class StartResponse(BaseModel):
 
 
 def _client_secrets_path() -> str:
-    path = os.environ.get("GOOGLE_OAUTH_WEB_CLIENT_SECRETS_PATH", "").strip()
+    path = get_settings().google_oauth_web_client_secrets_path
     if not path:
         raise HTTPException(status_code=503, detail="Google Calendar connection is not configured.")
-    if not os.path.isfile(path):
+    if not Path(path).is_file():
         # Without this check a wrong path is a bare 500, which skips the CORS
         # middleware, so the browser only ever sees "Load failed".
         logger.warning("Google OAuth client file not found: %s", path)
@@ -79,7 +80,7 @@ def _client_secrets_path() -> str:
 
 
 def _redirect_uri(request: Request) -> str:
-    configured = os.environ.get("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+    configured = get_settings().google_oauth_redirect_uri
     if configured:
         return configured
 
@@ -91,12 +92,12 @@ def _redirect_uri(request: Request) -> str:
 
 
 def _frontend_url(request: Request) -> str:
-    configured = os.environ.get("KAIROS_FRONTEND_URL", "").strip()
+    configured = get_settings().kairos_frontend_url
     if configured:
         return configured.rstrip("/")
     if is_local_host(request.headers.get("host")):
         return "http://localhost:5173"
-    return "https://kairos.zhanliang.dev"
+    return DEFAULT_FRONTEND_URL
 
 
 def _flow(request: Request, **kwargs) -> Flow:

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
-from src.db.finance_sqlite import FX_RATE_SCALE
+from src.finance.database import FX_RATE_SCALE
 
 # Number of minor units in one major unit. Every currency this module
 # handles (MYR, CNY) uses two decimal places.
