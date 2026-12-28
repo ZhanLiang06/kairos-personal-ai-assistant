@@ -59,7 +59,8 @@ class AuthMiddleware:
         try:
             identity = await run_in_threadpool(resolve_identity, headers)
         except IdentityError as error:
-            logger.warning("Rejected login: %s", error)
+            # %r, because the message can quote the token, line breaks included.
+            logger.warning("Rejected login: %r", str(error))
             await _deny(send, 401, "not_authenticated")
             return
 

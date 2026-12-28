@@ -94,7 +94,7 @@ def init_conversation_db(db_path: Path) -> None:
         connection.executescript(
             """
             -- One transaction: faster, and never left half done.
-            BEGIN;
+            BEGIN IMMEDIATE;
 
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,

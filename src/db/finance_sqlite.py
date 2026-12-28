@@ -108,7 +108,7 @@ def init_finance_db(
         connection.executescript(
             """
             -- One transaction: faster, and never left half done.
-            BEGIN;
+            BEGIN IMMEDIATE;
 
             -- Monotonic counters behind the design codes. Deliberately
             -- separate from the data: a hard DELETE lowers MAX(code), so
@@ -478,7 +478,7 @@ def migrate_finance_db(
             connection.executescript(
                 """
                 -- One transaction: faster, and never left half done.
-                BEGIN;
+                BEGIN IMMEDIATE;
 
                 CREATE UNIQUE INDEX IF NOT EXISTS
                     idx_accounts_code ON accounts (code);
@@ -515,7 +515,7 @@ def _create_report_tables(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
         -- One transaction: faster, and never left half done.
-        BEGIN;
+        BEGIN IMMEDIATE;
 
         CREATE TABLE IF NOT EXISTS report_settings (
             id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -566,7 +566,7 @@ def _create_auto_debit_tables(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
         -- One transaction: faster, and never left half done.
-        BEGIN;
+        BEGIN IMMEDIATE;
 
         CREATE TABLE IF NOT EXISTS auto_debits (
             id INTEGER PRIMARY KEY,

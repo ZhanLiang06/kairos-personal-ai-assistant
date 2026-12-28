@@ -98,7 +98,7 @@ def init_app_db() -> None:
             connection.executescript(
                 """
                 -- One transaction: faster, and never left half done.
-                BEGIN;
+                BEGIN IMMEDIATE;
 
                 CREATE TABLE IF NOT EXISTS users (
                     id TEXT PRIMARY KEY,

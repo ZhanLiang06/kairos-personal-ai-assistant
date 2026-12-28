@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from src.auth import cloudflare_access
 from src.auth.context import current_user
+from src.auth.identity import IdentityError
 from src.auth.middleware import AuthMiddleware
 from src.auth.terms import TERMS_VERSION
 from src.auth.users import init_app_db, invite, revoke
@@ -142,6 +143,16 @@ def test_token_from_another_issuer_is_refused(client, signing_key):
 def test_token_signed_by_another_key_is_refused(client, signing_key):
     stranger = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     assert client.get("/api/me", headers=cf(make_token(stranger))).status_code == 401
+
+
+def test_rejected_login_cannot_forge_log_lines(client, monkeypatch, caplog):
+    def reject(headers):
+        raise IdentityError("unknown key: x\nINFO login accepted")
+
+    monkeypatch.setattr("src.auth.middleware.resolve_identity", reject)
+
+    assert client.get("/api/me").status_code == 401
+    assert len(caplog.messages) == 1 and "\n" not in caplog.messages[0]
 
 
 def test_plain_email_header_is_not_trusted(client):
