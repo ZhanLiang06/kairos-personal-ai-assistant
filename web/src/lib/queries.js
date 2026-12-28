@@ -33,7 +33,15 @@ export const createQueryClient = () =>
 /** Returns `refresh(topic)`. */
 export function useRefresh() {
   const client = useQueryClient();
-  return useCallback((topic) => client.invalidateQueries({ queryKey: [topic] }), [client]);
+  return useCallback(
+    async (topic) => {
+      // An answer already on its way may be older than the change. Without the
+      // cancel, a query loading for the first time would settle for it.
+      await client.cancelQueries({ queryKey: [topic] });
+      await client.invalidateQueries({ queryKey: [topic] });
+    },
+    [client],
+  );
 }
 
 /** Refetch what the user's other devices change. Used once, for the whole app. */
