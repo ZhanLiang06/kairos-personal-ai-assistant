@@ -86,8 +86,9 @@ export default function ChatPage({
 
   /* --- thread loading ---------------------------------------------------- */
 
-  /** Mark a run as the one on screen. Returns it, with what ends it. */
+  /** Mark a run as the one on screen, in place of any other. */
   const beginRun = useCallback((threadId) => {
+    runRef.current?.controller.abort();
     const run = { controller: new AbortController(), threadId };
     runRef.current = run;
     setRunning(true);
@@ -146,8 +147,8 @@ export default function ChatPage({
   // The open thread moved on another device: a message sent from the phone
   // shows up on the laptop, and the reply after it. Not while this tab is
   // running its own turn, which would be overwritten mid-stream. Reloading
-  // from history drops this tab's live step timings, so only a change to
-  // this thread triggers it.
+  // from history drops this tab's live step timings, so it only happens when
+  // the stored thread has turns that are not on screen.
   useLiveUpdates(["conversations"], (change) => {
     if (!conversationId || running) return;
     if (!change.catchUp && change.conversation_id !== conversationId) return;
@@ -157,9 +158,7 @@ export default function ChatPage({
         // A run may have started here while this was loading.
         if (runRef.current) return;
         const next = turnsFromHistory(detail.events);
-        setTurns((current) =>
-          change.catchUp && next.length === current.length ? current : next,
-        );
+        setTurns((current) => (next.length === current.length ? current : next));
       })
       .catch((failure) => {
         // Deleted on the other device: fall back to a fresh thread.

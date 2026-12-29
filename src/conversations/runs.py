@@ -18,6 +18,7 @@ from queue import Queue
 from typing import Any
 
 from src.auth.context import current_user
+from src.live import client_id
 
 END = None  # Put in a run's queue after its last event.
 
@@ -62,6 +63,10 @@ def stop_run(conversation_id: str) -> None:
 
 
 def _work(key: tuple[str, str], run: Run, events: Iterator[dict[str, Any]]) -> None:
+    # The tab that sent the message may have moved on by the time the run ends,
+    # so it is told about the changes too, like every other tab.
+    client_id.set(None)
+
     try:
         for event in events:
             if run.stopped.is_set():

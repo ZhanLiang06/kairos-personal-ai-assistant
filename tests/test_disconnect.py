@@ -15,6 +15,7 @@ import pytest
 import uvicorn
 
 from src.conversations import chat
+from src.live import bus
 from tests.test_multiuser import ALICE, BOB, client, data_dir, login, signing_key  # noqa: F401
 
 
@@ -81,6 +82,19 @@ def test_a_dropped_connection_does_not_lose_the_reply(client, signing_key, port,
     paused_agent.set()
     wait_until(lambda: not thread_of(client, alice, conversation_id)[0])
     assert thread_of(client, alice, conversation_id) == (False, ["lunch 12", "Recorded: lunch 12"])
+
+
+def test_the_tab_that_sent_the_message_hears_that_it_finished(client, signing_key, paused_agent, monkeypatch):  # noqa: F811
+    heard = []
+    monkeypatch.setattr(bus, "publish", lambda user_id, message: heard.append(message))
+    paused_agent.set()
+
+    headers = {**login(signing_key, ALICE), "X-Kairos-Client": "this-tab"}
+    client.post("/chat/stream", json={"message": "lunch 12"}, headers=headers)
+
+    # The tab may be on the finance page by now, and it skips its own changes.
+    assert any("finance" in message["topics"] for message in heard)
+    assert all("source" not in message for message in heard)
 
 
 def test_only_the_sender_can_stop_a_run(client, signing_key, port, paused_agent):  # noqa: F811

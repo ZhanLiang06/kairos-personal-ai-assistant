@@ -141,6 +141,20 @@ test("opening a thread that is still being answered shows the reply when it land
   expect(await screen.findByText("Recorded lunch.", {}, { timeout: 4000 })).toBeTruthy();
 });
 
+test("a message sent before its thread has loaded is followed only once", async () => {
+  let load;
+  getConversation.mockReturnValueOnce(new Promise((resolve) => { load = resolve; }));
+  getConversation.mockResolvedValue(saved(false, ASKED, REPLIED));
+  streamChat.mockReturnValue(new Promise(() => {}));
+
+  renderApp(<Page first="older" />);
+  send("lunch 12");
+  load(saved(true, ASKED));
+
+  expect(await screen.findByText("Recorded lunch.", {}, { timeout: 4000 })).toBeTruthy();
+  expect(streamChat.mock.calls[0][0].signal.aborted).toBe(true);
+});
+
 test("stop also stops the run on the server", async () => {
   streamChat.mockImplementation(({ signal }) =>
     new Promise((_, reject) => {
