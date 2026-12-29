@@ -196,6 +196,10 @@ sequenceDiagram
     Note over B: every event carries elapsed_ms and step_ms —<br/>that is what the run trace draws
 ```
 
+A run does not depend on the connection that started it. If the phone locks or the signal
+drops, the run finishes on the server, and the page picks up the saved reply once it is back.
+Only the stop button (`POST /conversations/{id}/stop`) or deleting the thread ends a run early.
+
 If a run ends without a reply, the error is written to the log rather than swallowed, and
 the thread shows what happened.
 

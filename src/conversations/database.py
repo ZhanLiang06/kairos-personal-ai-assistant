@@ -150,10 +150,11 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def create_conversation(
+    conversation_id: str | None = None,
     title: str = "New conversation",
     title_source: ConversationTitleSource = "pending",
 ) -> str:
-    conversation_id = str(uuid4())
+    conversation_id = conversation_id or str(uuid4())
     now = utc_now()
 
     with connect() as connection:

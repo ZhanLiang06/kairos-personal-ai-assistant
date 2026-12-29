@@ -12,6 +12,7 @@ from src.conversations import database
 from src.conversations.agent import run_agent
 from src.conversations.attachments import ChatImage, delete_attachments
 from src.conversations.chat import stream_chat
+from src.conversations.runs import is_running, start_run, stop_run
 
 router = APIRouter()
 
@@ -23,6 +24,14 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(
         default=None,
         description="Selected conversation ID. If omitted, a new conversation is created.",
+    )
+    new_conversation_id: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9-]{16,64}$",
+        description=(
+            "ID to give the new conversation. The browser picks it, so it can find the "
+            "conversation even if the connection drops before the first event."
+        ),
     )
     images: list[ChatImage] = Field(
         default_factory=list,
@@ -79,6 +88,7 @@ class ConversationEventResponse(BaseModel):
 class ConversationDetailResponse(BaseModel):
     conversation: ConversationResponse
     events: list[ConversationEventResponse]
+    running: bool = Field(description="Whether the last message is still being answered.")
 
 
 def _existing_conversation(conversation_id: str) -> database.Conversation:
@@ -100,11 +110,14 @@ def chat(request: ChatRequest) -> ChatResponse:
 def chat_stream(request: ChatRequest) -> StreamingResponse:
     is_new = request.conversation_id is None
     if is_new:
-        conversation_id = database.create_conversation()
+        conversation_id = database.create_conversation(request.new_conversation_id)
     else:
         conversation_id = _existing_conversation(request.conversation_id).id
 
-    events = stream_chat(conversation_id, is_new, request.message, request.images)
+    events = start_run(
+        conversation_id,
+        stream_chat(conversation_id, is_new, request.message, request.images),
+    )
 
     return StreamingResponse(
         _server_sent_events(events),
@@ -130,12 +143,22 @@ def conversations() -> list[ConversationResponse]:
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailResponse)
 def conversation_detail(conversation_id: str) -> ConversationDetailResponse:
     conversation = _existing_conversation(conversation_id)
+    # Asked before reading the events: a run that ends in between then only
+    # looks unfinished for one more request, never finished without its reply.
+    running = is_running(conversation_id)
     events = database.get_conversation_events(conversation_id)
 
     return ConversationDetailResponse(
         conversation=ConversationResponse.model_validate(conversation),
         events=[ConversationEventResponse.model_validate(event) for event in events],
+        running=running,
     )
+
+
+@router.post("/conversations/{conversation_id}/stop", status_code=204)
+def stop(conversation_id: str) -> None:
+    """Stop answering the last message. Steps already taken stay done."""
+    stop_run(conversation_id)
 
 
 @router.delete("/conversations/{conversation_id}", status_code=204)
@@ -143,6 +166,8 @@ def remove_conversation(conversation_id: str) -> None:
     # Deleting a conversation removes its events too, so the agent cannot
     # rebuild history from it.
     _existing_conversation(conversation_id)
+
+    stop_run(conversation_id)
 
     # The rows are about to go, so the ids have to be read before the delete.
     delete_attachments(database.get_conversation_attachment_ids(conversation_id))

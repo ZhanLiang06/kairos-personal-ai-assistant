@@ -35,11 +35,15 @@ export class ApiError extends Error {
   }
 }
 
+/** A random id, unique enough to name a tab or a new thread. */
+export const newId = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2).padEnd(10, "0")}`;
+
 // Tags every request with this tab, so the live-update stream can tell this
 // tab apart from the user's other devices (src/api/live.py). Kept here rather
 // than imported from live.js, which imports this module.
-export const CLIENT_ID =
-  globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+export const CLIENT_ID = newId();
 
 async function request(path, options = {}) {
   let response;
@@ -95,6 +99,8 @@ export const disconnectCalendar = () => request("/api/integrations/google", { me
 
 export const listConversations = () => request("/conversations");
 export const getConversation = (id) => request(`/conversations/${id}`);
+/** Stop answering the thread's last message. Leaving the page does not. */
+export const stopRun = (id) => request(`/conversations/${id}/stop`, { method: "POST" });
 export const deleteConversation = (id) => request(`/conversations/${id}`, { method: "DELETE" });
 
 /* --- token usage, owner only ---------------------------------------------- */
@@ -165,12 +171,24 @@ export const attachmentUrl = (id) => `${API_BASE_URL}/api/attachments/${id}`;
  * separated by a blank line; each carries an `event:` name and one `data:`
  * line of JSON, exactly as `_sse_event` in src/api/main.py writes them.
  */
-export async function streamChat({ message, conversationId, images = [], signal, onFrame }) {
+export async function streamChat({
+  message,
+  conversationId,
+  newConversationId = null,
+  images = [],
+  signal,
+  onFrame,
+}) {
   const response = await fetch(`${API_BASE_URL}/chat/stream`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json", "X-Kairos-Client": CLIENT_ID },
-    body: JSON.stringify({ message, conversation_id: conversationId ?? null, images }),
+    body: JSON.stringify({
+      message,
+      conversation_id: conversationId ?? null,
+      new_conversation_id: newConversationId,
+      images,
+    }),
     signal,
   });
 

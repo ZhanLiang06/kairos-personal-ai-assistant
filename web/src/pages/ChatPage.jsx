@@ -4,7 +4,7 @@ import ContextStrip from "../components/ContextStrip.jsx";
 import Composer from "../components/Composer.jsx";
 import Message from "../components/Message.jsx";
 import RunTrace from "../components/RunTrace.jsx";
-import { attachmentUrl, getConversation, streamChat } from "../lib/api.js";
+import { getConversation, newId, stopRun, streamChat } from "../lib/api.js";
 import { useLiveUpdates } from "../lib/live.js";
 import {
   filesToAttachments,
@@ -12,7 +12,8 @@ import {
   toRequestImages,
 } from "../lib/attachments.js";
 import { greeting, longDate } from "../lib/format.js";
-import { stepsFromEvents, stepsFromHistory } from "../lib/trace.js";
+import { turnsFromHistory, waitForReply } from "../lib/thread.js";
+import { stepsFromEvents } from "../lib/trace.js";
 
 // Each opener needs its feature: a member without the owner's vault gets no
 // notes or todos chip, and no calendar chip until they connect one.
@@ -23,45 +24,30 @@ const OPENERS = [
   { label: "spending", needs: "finance", prompt: "Where did my money go this week?" },
 ];
 
-/** Rebuild displayable turns from stored conversation events. */
-function turnsFromHistory(events) {
-  const turns = [];
-  let pendingTools = [];
+const NOT_SENT = "The connection dropped and your message didn't reach Kairos. Send it again.";
+const MAYBE_SENT =
+  "Kairos can't be reached. Your message may have gone through, so check the thread list before sending it again.";
+const CUT_OFF = "Kairos stopped before it finished this reply.";
 
-  for (const event of events) {
-    if (event.event_type === "user_message") {
-      turns.push({
-        role: "user",
-        text: event.content ?? "",
-        // A reopened thread has no blob URLs left, so stored images are
-        // fetched back from the API by id.
-        images: (event.attachments ?? []).map((attachment) => ({
-          ...attachment,
-          url: attachmentUrl(attachment.id),
-        })),
-      });
-      pendingTools = [];
-      continue;
-    }
-    // Calls and their results are separate rows in storage; the trace builder
-    // pairs them back up, so both have to reach it.
-    if (event.event_type === "tool_call" || event.event_type === "tool_result") {
-      pendingTools.push(event);
-      continue;
-    }
-    if (event.event_type === "assistant_message") {
-      turns.push({ role: "assistant", text: event.content ?? "", steps: stepsFromHistory(pendingTools) });
-      pendingTools = [];
-      continue;
-    }
-    if (event.event_type === "run_error") {
-      turns.push({ role: "error", text: event.content ?? "The run failed.", steps: [] });
-      pendingTools = [];
-    }
-  }
+/** How many of the messages on screen are known to be stored at the server. */
+const countSaved = (turns) => turns.filter((turn) => turn.role === "user" && turn.saved).length;
 
+/**
+ * The connection dropped during a run: the thread's turns, once it is answered.
+ * Throws when the message never arrived, or the server cannot be reached.
+ */
+async function recoverReply(threadId, savedBefore, signal) {
+  const turns = await waitForReply(threadId, signal).catch((failure) => {
+    throw new Error(failure.status === 404 ? NOT_SENT : MAYBE_SENT);
+  });
+  if (turns === null) return null;
+
+  if (countSaved(turns) <= savedBefore) throw new Error(NOT_SENT);
+  if (turns.at(-1).role === "user") return [...turns, { role: "error", text: CUT_OFF }];
   return turns;
 }
+
+const pendingTurn = () => ({ role: "assistant", text: "", events: [], steps: [], totalMs: 0 });
 
 export default function ChatPage({
   theme,
@@ -79,7 +65,9 @@ export default function ChatPage({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
 
-  const abortRef = useRef(null);
+  // The run on screen: { controller, threadId }, or null. Aborting only stops
+  // this page listening; the server finishes the reply unless it is told to stop.
+  const runRef = useRef(null);
   const endRef = useRef(null);
   const composerRef = useRef(null);
 
@@ -90,30 +78,70 @@ export default function ChatPage({
 
   // A run on a fresh thread reports its new id mid-stream. That id must not be
   // mistaken for the user opening a different thread, or the history load
-  // would wipe the turns the run is still writing.
+  // would wipe the turns the run is still writing. Only that one change is
+  // skipped: opening the same thread later has to load it.
   const selfAssigned = useRef(null);
 
   const started = turns.length > 0;
 
   /* --- thread loading ---------------------------------------------------- */
 
+  /** Mark a run as the one on screen. Returns it, with what ends it. */
+  const beginRun = useCallback((threadId) => {
+    const run = { controller: new AbortController(), threadId };
+    runRef.current = run;
+    setRunning(true);
+    return run;
+  }, []);
+
+  const endRun = useCallback((run) => {
+    // Another thread may have been opened meanwhile, with a run of its own.
+    if (runRef.current !== run) return;
+    runRef.current = null;
+    setRunning(false);
+  }, []);
+
   useEffect(() => {
+    if (conversationId && conversationId === selfAssigned.current) {
+      selfAssigned.current = null;
+      return;
+    }
+
+    if (runRef.current) {
+      runRef.current.controller.abort();
+      endRun(runRef.current);
+    }
+    setError(null);
     if (!conversationId) {
       setTurns([]);
       return;
     }
 
-    if (conversationId === selfAssigned.current) return;
-
     let live = true;
-    getConversation(conversationId)
-      .then((detail) => live && setTurns(turnsFromHistory(detail.events)))
-      .catch(() => live && setError("That thread could not be opened."));
+    const open = async () => {
+      const detail = await getConversation(conversationId);
+      if (!live) return;
+      const saved = turnsFromHistory(detail.events);
+      if (!detail.running) {
+        setTurns(saved);
+        return;
+      }
+
+      setTurns([...saved, pendingTurn()]);
+      const run = beginRun(conversationId);
+      try {
+        const answered = await waitForReply(conversationId, run.controller.signal);
+        if (answered) setTurns(answered);
+      } finally {
+        endRun(run);
+      }
+    };
+    open().catch(() => live && setError("That thread could not be opened."));
 
     return () => {
       live = false;
     };
-  }, [conversationId]);
+  }, [conversationId, beginRun, endRun]);
 
   // The open thread moved on another device: a message sent from the phone
   // shows up on the laptop, and the reply after it. Not while this tab is
@@ -126,6 +154,8 @@ export default function ChatPage({
 
     getConversation(conversationId)
       .then((detail) => {
+        // A run may have started here while this was loading.
+        if (runRef.current) return;
         const next = turnsFromHistory(detail.events);
         setTurns((current) =>
           change.catchUp && next.length === current.length ? current : next,
@@ -141,7 +171,7 @@ export default function ChatPage({
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, running]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => runRef.current?.controller.abort(), []);
 
   useEffect(() => () => releaseAttachments(blobsRef.current), []);
 
@@ -225,7 +255,7 @@ export default function ChatPage({
             url: attachment.previewUrl,
           })),
         },
-        { role: "assistant", text: "", events: [], steps: [], totalMs: 0 },
+        pendingTurn(),
       ]);
 
       const patchLast = (change) =>
@@ -246,22 +276,33 @@ export default function ChatPage({
           return next;
         });
 
-      const controller = new AbortController();
-      abortRef.current = controller;
-      let threadId = conversationId;
+      // A new thread's id is picked here, not by the server, so the thread can
+      // be found again even when the line drops before the first event.
+      const newConversationId = conversationId ? null : newId();
+      let shown = conversationId !== null;
+      const showNewThread = (id) => {
+        if (shown) return;
+        shown = true;
+        selfAssigned.current = id;
+        setConversationId(id);
+      };
+      const run = beginRun(conversationId ?? newConversationId);
+      const { signal } = run.controller;
+      const savedBefore = countSaved(turns);
+      let answered = false;
 
       try {
         await streamChat({
           message,
-          conversationId: threadId,
+          conversationId,
+          newConversationId,
           images: toRequestImages(outgoing),
-          signal: controller.signal,
+          signal,
           onFrame: (name, data) => {
             if (name === "status") {
               if (data.code === "conversation_ready") {
-                threadId = data.conversation_id;
-                selfAssigned.current = data.conversation_id;
-                setConversationId(data.conversation_id);
+                run.threadId = data.conversation_id;
+                showNewThread(data.conversation_id);
                 return;
               }
               if (data.code === "conversation_title_updated") {
@@ -281,6 +322,9 @@ export default function ChatPage({
                 return;
               }
 
+              // By now the message itself is stored.
+              if (data.code === "agent_started") patchUserTurn(() => ({ saved: true }));
+
               patchLast((last) => {
                 const events = [...last.events, data];
                 return {
@@ -293,6 +337,7 @@ export default function ChatPage({
             }
 
             if (name === "final") {
+              answered = true;
               patchLast((last) => ({
                 text: data.reply || "The run finished without a reply.",
                 totalMs: data.elapsed_ms ?? last.totalMs,
@@ -301,30 +346,49 @@ export default function ChatPage({
             }
 
             if (name === "error") {
+              answered = true;
               patchLast(() => ({ role: "error", text: data.detail ?? "The run failed." }));
             }
           },
         });
+        // Some networks end a dropped connection as if it were complete.
+        if (!answered) throw new Error("The stream ended before the reply.");
         onThreadsChanged();
       } catch (streamError) {
-        if (streamError.name !== "AbortError") {
-          setError(streamError.message);
-          patchLast(() => ({ role: "error", text: streamError.message }));
+        if (signal.aborted) return;
+
+        // A status is the server's own refusal. Without one the line dropped,
+        // and the reply is still being written at the other end.
+        try {
+          if (streamError.status) throw streamError;
+          const recovered = await recoverReply(run.threadId, savedBefore, signal);
+          if (signal.aborted) return;
+          showNewThread(run.threadId);
+          setTurns(recovered);
+          onThreadsChanged();
+        } catch (failure) {
+          if (signal.aborted) return;
+          setError(failure.message);
+          patchLast(() => ({ role: "error", text: failure.message }));
         }
       } finally {
-        setRunning(false);
-        abortRef.current = null;
+        endRun(run);
         // Land the cursor back in the composer so the next message needs no click.
         composerRef.current?.focus();
       }
     },
-    [draft, attachments, running, conversationId, setConversationId, onThreadsChanged],
+    [draft, attachments, running, turns, conversationId, setConversationId, onThreadsChanged, beginRun, endRun],
   );
 
   const stop = useCallback(() => {
-    abortRef.current?.abort();
-    setRunning(false);
-  }, []);
+    const run = runRef.current;
+    if (!run) return;
+    // Best effort: with no connection the run finishes, and the reply is
+    // there when the thread is next opened.
+    stopRun(run.threadId).catch(() => {});
+    run.controller.abort();
+    endRun(run);
+  }, [endRun]);
 
   /* --- render ------------------------------------------------------------ */
 
