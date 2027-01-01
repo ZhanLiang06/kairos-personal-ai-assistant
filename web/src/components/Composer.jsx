@@ -57,7 +57,11 @@ export default function Composer({
     if (autoFocus) fieldRef.current?.focus();
   }, [autoFocus]);
 
+  const canSend = value.trim() !== "" || attachments.length > 0;
+
   function submit() {
+    // Nothing would be sent, so keep listening.
+    if (running || !canSend) return;
     // Words that arrive after sending would refill the emptied field.
     speech.cancel();
     onSubmit();
@@ -110,8 +114,6 @@ export default function Composer({
     const files = Array.from(event.dataTransfer?.files ?? []);
     if (files.length > 0) onAttachFiles?.(files);
   }
-
-  const canSend = value.trim() !== "" || attachments.length > 0;
 
   return (
     <form

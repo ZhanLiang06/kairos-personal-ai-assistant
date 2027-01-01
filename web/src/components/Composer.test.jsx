@@ -45,7 +45,7 @@ afterEach(() => {
 const onSubmit = vi.fn();
 const onError = vi.fn();
 
-function Box({ first = "" }) {
+function Box({ first = "", running = false }) {
   const [draft, setDraft] = useState(first);
   return (
     <Composer
@@ -56,6 +56,7 @@ function Box({ first = "" }) {
         setDraft("");
       }}
       onError={onError}
+      running={running}
     />
   );
 }
@@ -112,6 +113,17 @@ test("words that arrive after sending don't refill the box", () => {
 
   recognition.hear("lunch twelve ringgit");
   expect(field().value).toBe("");
+});
+
+test("Enter while a reply is being written keeps listening", () => {
+  render(<Box running />);
+  const recognition = speak();
+  recognition.hear("dinner");
+  fireEvent.keyDown(field(), { key: "Enter" });
+  recognition.hear("dinner twenty");
+  expect(field().value).toBe("dinner twenty");
+  expect(isListening()).toBe(true);
+  expect(onSubmit).not.toHaveBeenCalled();
 });
 
 test("typing takes over from the mic", () => {
