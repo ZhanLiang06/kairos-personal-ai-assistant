@@ -10,7 +10,7 @@ import { routeLinkProps } from "../lib/router.js";
  * TERMS_VERSION in src/auth/terms.py, and the date below to match. Everyone
  * is then asked to accept again on their next visit.
  */
-export const TERMS_TEXT_VERSION = "2027-01-01";
+export const TERMS_TEXT_VERSION = "2026-12-26";
 
 export function TermsText() {
   return (
