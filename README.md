@@ -200,6 +200,11 @@ A run does not depend on the connection that started it. If the phone locks or t
 drops, the run finishes on the server, and the page picks up the saved reply once it is back.
 Only the stop button (`POST /conversations/{id}/stop`) or deleting the thread ends a run early.
 
+The mic button in the chat box uses the browser's own speech recognition (the Web Speech API),
+so it needs no server code. What it hears goes into the box to be checked, never straight to
+the agent. Browsers without the API don't show the button, and some send the audio to their
+maker to recognise it.
+
 If a run ends without a reply, the error is written to the log rather than swallowed, and
 the thread shows what happened.
 

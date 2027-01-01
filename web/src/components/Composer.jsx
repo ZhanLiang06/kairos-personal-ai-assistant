@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { FILE_PICKER_ACCEPT } from "../lib/attachments.js";
+import { useSpeechInput } from "../lib/useSpeechInput.js";
 
 // On a phone the on-screen keyboard has no Shift+Enter, so Enter has to be the
 // newline and the send button the way to send. "No fine pointer" is the test,
@@ -8,6 +9,15 @@ import { FILE_PICKER_ACCEPT } from "../lib/attachments.js";
 const touchKeyboard = () =>
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches &&
   !window.matchMedia("(any-pointer: fine)").matches;
+
+function MicIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" />
+      <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 export default function Composer({
   value,
@@ -21,6 +31,7 @@ export default function Composer({
   attachments = [],
   onAttachFiles,
   onRemoveAttachment,
+  onError,
 }) {
   const internalRef = useRef(null);
   // The page reaches in to focus this when Enter is pressed anywhere else.
@@ -31,6 +42,8 @@ export default function Composer({
   // children, so the highlight counts them instead of toggling on each one.
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
+
+  const speech = useSpeechInput();
 
   // Grow with the text, up to a point, then scroll.
   useEffect(() => {
@@ -44,12 +57,35 @@ export default function Composer({
     if (autoFocus) fieldRef.current?.focus();
   }, [autoFocus]);
 
+  function submit() {
+    // Words that arrive after sending would refill the emptied field.
+    speech.cancel();
+    onSubmit();
+  }
+
+  function toggleSpeech() {
+    if (speech.listening) {
+      speech.stop();
+      return;
+    }
+
+    onError?.(null);
+    const typed = value.trimEnd();
+    speech.start({
+      onText: (heard) => onChange(typed ? `${typed} ${heard}` : heard),
+      onError,
+    });
+    // So Enter sends what was said instead of pressing the mic again. Not on a
+    // phone, where focus would bring up the keyboard.
+    if (!touchKeyboard()) fieldRef.current?.focus();
+  }
+
   function handleKeyDown(event) {
     // isComposing: Enter that confirms an IME candidate (pinyin, kana) is not
     // a send.
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && !touchKeyboard()) {
       event.preventDefault();
-      onSubmit();
+      submit();
     }
   }
 
@@ -81,7 +117,7 @@ export default function Composer({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        submit();
       }}
       onDragEnter={(event) => {
         event.preventDefault();
@@ -152,19 +188,38 @@ export default function Composer({
           +
         </button>
 
+        {speech.supported && (
+          <button
+            type="button"
+            onClick={toggleSpeech}
+            className={`btn shrink-0 ${speech.listening ? "btn--accent" : ""}`}
+            aria-label="Speak your message"
+            aria-pressed={speech.listening}
+            title={speech.listening ? "Stop listening" : "Speak your message"}
+          >
+            <MicIcon />
+          </button>
+        )}
+
         <textarea
           ref={fieldRef}
           rows={1}
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            // Typing takes over, or the next words heard would undo it.
+            speech.cancel();
+            onChange(event.target.value);
+          }}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={
             dragging
               ? "drop the image here…"
-              : theme === "edgerunner"
-                ? "talk to kairos…"
-                : "ask kairos…"
+              : speech.listening
+                ? "listening…"
+                : theme === "edgerunner"
+                  ? "talk to kairos…"
+                  : "ask kairos…"
           }
           aria-label="Message"
           enterKeyHint="enter"

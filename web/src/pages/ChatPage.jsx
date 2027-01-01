@@ -418,6 +418,7 @@ export default function ChatPage({
                   attachments={attachments}
                   onAttachFiles={attachFiles}
                   onRemoveAttachment={removeAttachment}
+                  onError={setError}
                   autoFocus
                 />
                 {error && (
@@ -482,6 +483,7 @@ export default function ChatPage({
               attachments={attachments}
               onAttachFiles={attachFiles}
               onRemoveAttachment={removeAttachment}
+              onError={setError}
             />
           </div>
         </div>

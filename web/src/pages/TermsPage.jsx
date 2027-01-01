@@ -10,7 +10,7 @@ import { routeLinkProps } from "../lib/router.js";
  * TERMS_VERSION in src/auth/terms.py, and the date below to match. Everyone
  * is then asked to accept again on their next visit.
  */
-export const TERMS_TEXT_VERSION = "2026-12-26";
+export const TERMS_TEXT_VERSION = "2027-01-01";
 
 export function TermsText() {
   return (
@@ -58,6 +58,11 @@ export function TermsText() {
         <li>
           Your messages and images are sent to Google&rsquo;s Gemini API to produce replies, and
           Google&rsquo;s own terms apply to that processing.
+        </li>
+        <li>
+          The microphone button is optional. Your browser turns your speech into text, and some
+          browsers send the audio to their maker, such as Google or Apple, to do it. Kairos never
+          receives the audio, only the words in the message you send.
         </li>
         <li>
           Replies can be wrong. Check any amount, date or event the assistant records for you.
